@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "seu-cli"
+description = "Southeast University campus services CLI for macOS"
+readme = "README.md"
+requires-python = ">=3.9"
+dynamic = ["version"]
+
+[project.scripts]
+seu-cli = "seu_cli.cli:main"
+seu-campus = "seu_cli.cli:campus_main"
+
+[project.urls]
+Repository = "https://github.com/xiaoan17/seu-cli"
+
+[tool.setuptools]
+packages = ["seu_cli"]
+
+[tool.setuptools.dynamic]
+version = { attr = "seu_cli.__version__" }
+
+[tool.setuptools.package-data]
+seu_cli = ["campus.swift"]

@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-
 """Local CLI for Southeast University campus services."""
 
 import argparse
@@ -14,6 +12,8 @@ from datetime import datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from zoneinfo import ZoneInfo
+
+from . import __version__
 
 PORTAL = "https://jsjb.seu.edu.cn/h5/"
 CARD_ORIGIN = "https://vcard-app.seu.edu.cn"
@@ -477,12 +477,24 @@ def output(value):
     print(json.dumps(value, ensure_ascii=False, indent=2))
 
 
+def campus_command(*arguments):
+    return ["/usr/bin/swift", str(Path(__file__).with_name("campus.swift")), *arguments]
+
+
+def campus_main():
+    command = campus_command(*sys.argv[1:])
+    try:
+        os.execv(command[0], command)
+    except OSError as exc:
+        print(f"无法启动 Swift 辅助程序。{exc.strerror}", file=sys.stderr)
+        return 1
+
+
 def services(args):
     source = {"app": "数智东南", "apps": [{"name": name} for name in SERVICE_INTEGRATIONS]}
     scope = "registered_services"
     if args.live:
-        reader = Path(__file__).resolve().with_name("seu-campus")
-        run = subprocess.run([str(reader), "catalog"], capture_output=True, text=True, timeout=10)
+        run = subprocess.run(campus_command("catalog"), capture_output=True, text=True, timeout=10)
         source = json.loads(run.stdout)
         if run.returncode != 0:
             output({"state": "catalog_unavailable", "message": source.get("error")})
@@ -728,33 +740,117 @@ def spending(args):
     return 0
 
 
+class CommandParser(argparse.ArgumentParser):
+    """Keep schema parameters tied to the registered CLI arguments."""
+
+    def __init__(self, *args, **kwargs):
+        self.parameters = []
+        super().__init__(*args, **kwargs)
+
+    def add_argument(self, *args, **kwargs):
+        action = super().add_argument(*args, **kwargs)
+        if action.default != argparse.SUPPRESS:
+            self.parameters.append(action)
+        return action
+
+
+def parameter_schema(action):
+    kind = "string"
+    if action.nargs == 0:
+        kind = "boolean"
+    elif action.type is int:
+        kind = "integer"
+    required = action.required
+    if not action.option_strings and action.nargs in ("?", "*"):
+        required = False
+    result = {
+        "name": action.dest,
+        "flags": action.option_strings,
+        "type": kind,
+        "description": action.help,
+        "required": required,
+    }
+    if not required:
+        result["default"] = action.default
+    if action.choices is not None:
+        result["choices"] = list(action.choices)
+    if action.nargs is not None:
+        result["nargs"] = action.nargs
+    return result
+
+
+def command_schema(args):
+    query = tuple(args.command)
+    commands = {}
+    for path, (parser, authentication, effect) in args.command_parsers.items():
+        if path[:len(query)] == query:
+            commands[path] = {
+                "command": path,
+                "description": parser.description,
+                "authentication": authentication,
+                "effect": effect,
+            }
+    if not commands:
+        output({"state": "command_not_found", "command": query})
+        return 1
+    if query in commands:
+        parser = args.command_parsers[query][0]
+        output({
+            "state": "ok",
+            **commands[query],
+            "usage": parser.format_usage().strip(),
+            "parameters": [parameter_schema(action) for action in parser.parameters],
+        })
+    else:
+        output({"state": "ok", "commands": list(commands.values())})
+    return 0
+
+
 def main():
-    parser = argparse.ArgumentParser(description="东南大学校园服务 CLI。")
+    parser = CommandParser(prog="seu-cli", description="东南大学校园服务 CLI。")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}", help="显示版本")
     top = parser.add_subparsers(required=True)
-    catalog = top.add_parser("services", help="查看已接入的服务，或用 --live 读取工作台目录")
+    commands = {}
+
+    def add_command(parent, path, summary, handler, *, authentication="none", effect="read", **defaults):
+        command = parent.add_parser(path[-1], help=summary, description=summary)
+        command.set_defaults(run=handler, **defaults)
+        commands[path] = (command, authentication, effect)
+        return command
+
+    describe = add_command(top, ("schema",), "查看命令的参数、登录要求和操作影响", command_schema)
+    describe.add_argument("command", nargs="*", default=[], help="命令路径，例如 repair prepare")
+    describe.set_defaults(command_parsers=commands)
+
+    catalog = add_command(
+        top, ("services",), "查看已接入的服务，或用 --live 读取工作台目录", services,
+        authentication="desktop_session_for_live",
+    )
     catalog.add_argument("name", nargs="?", help="按应用名称查看详情")
     catalog.add_argument("--live", action="store_true", help="读取数智东南当前的工作台应用列表")
-    catalog.set_defaults(run=services)
-
-    history = top.add_parser("spending", help="查询校园卡流水并统计消费")
+    history = add_command(
+        top, ("spending",), "查询校园卡流水并统计消费", spending, authentication="browser_session",
+    )
     history.add_argument("--days", type=int, default=7, help="查询最近 N 个自然日，包含今天，默认 7 天")
     history.add_argument("--space", type=int, help="已有校园卡流水查询任务空间的编号")
     history.add_argument("--resume", action="store_true", help="在用户完成登录后继续此空间")
-    history.set_defaults(run=spending)
-
-    balance = top.add_parser("balance", help="查询网费和校园卡余额")
+    balance = add_command(
+        top, ("balance",), "查询网费和校园卡余额", balances, authentication="browser_session",
+    )
     balance.add_argument("account", choices=("all", "network", "card"), nargs="?", default="all")
     balance.add_argument("--space", type=int, help="已有余额查询任务空间的编号")
     balance.add_argument("--resume", action="store_true", help="在用户完成登录后继续此空间")
-    balance.set_defaults(run=balances)
-
     repair = top.add_parser("repair", help="总务报修")
     actions = repair.add_subparsers(required=True)
-    inspect_form = actions.add_parser("schema", help="查看报修表单字段")
-    inspect_form.set_defaults(run=schema)
+    add_command(actions, ("repair", "schema"), "查看报修表单字段", schema)
+    make_draft = add_command(
+        actions, ("repair", "draft"), "校验并打印报修草稿", draft, effect="preview",
+    )
+    prepare_form = add_command(
+        actions, ("repair", "prepare"), "在已登录的报修表单填写草稿", browser_form,
+        authentication="browser_session", effect="prepare_draft", prepare=True,
+    )
 
-    make_draft = actions.add_parser("draft", help="校验并打印报修草稿")
-    prepare_form = actions.add_parser("prepare", help="在已登录的报修表单填写草稿")
     for command in (make_draft, prepare_form):
         for key, label in (
             ("campus", "校区"),
@@ -765,13 +861,13 @@ def main():
             command.add_argument("--" + key, required=True, help=label)
         command.add_argument("--category", required=(command is prepare_form), help="平台分类名称，多级以 > 分隔")
     make_draft.add_argument("--photo", help="现场照片的本机路径")
-    make_draft.set_defaults(run=draft)
-
-    open_form = actions.add_parser("open", help="在 Ego Lite 打开学校报修表单")
+    open_form = add_command(
+        actions, ("repair", "open"), "在 Ego Lite 打开学校报修表单", browser_form,
+        authentication="browser_session", effect="open_form", prepare=False,
+    )
     for command in (open_form, prepare_form):
         command.add_argument("--space", type=int, help="已有报修任务空间的编号")
         command.add_argument("--resume", action="store_true", help="在用户完成登录后继续此空间")
-        command.set_defaults(run=browser_form, prepare=(command is prepare_form))
 
     args = parser.parse_args()
     try:
