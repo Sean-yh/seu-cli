@@ -25,7 +25,11 @@ var integrations = []integration{
 	{"网络服务", "https://selfservice.seu.edu.cn/Self/", []string{"seu-cli balance network", "seu-cli network summary", "seu-cli network bills", "seu-cli network topups"}},
 	{"报修咨询服务", repairPortal, []string{"seu-cli repair schema", "seu-cli repair draft", "seu-cli repair open", "seu-cli repair prepare", "seu-cli repair history", "seu-cli repair detail"}},
 	{"信息门户应用中心", portalHomeURL, []string{"seu-cli portal apps"}},
-	{"待办中心", "https://todo.seu.edu.cn/h5/pages/my/TodoList", []string{"seu-cli portal tasks"}},
+	{"待办中心", "https://todo.seu.edu.cn/h5/pages/my/TodoList", []string{"seu-cli portal tasks", "seu-cli portal application"}},
+	{"课表", portalHomeURL, []string{"seu-cli academic timetable"}},
+	{"考试信息", portalHomeURL, []string{"seu-cli academic exams"}},
+	{"图书借阅", "https://libopac.seu.edu.cn/opac/search_adv.php", []string{"seu-cli library loans"}},
+	{"研修间预约", "https://libic.seu.edu.cn/", []string{"seu-cli library rooms"}},
 	{"东大校历", "https://jwc.seu.edu.cn/xl/list.htm", []string{"seu-cli campus calendar"}},
 	{"校园接驳车", "https://yingxin.seu.edu.cn/27756/list.htm", []string{"seu-cli campus shuttle"}},
 }

@@ -146,31 +146,38 @@ async function readTasks(page, view, timeout = 12000) {
   return shapeTasks(view, settled);
 }
 
+// 选一个属于本任务空间的标签页；用户自己开的不相关标签页一律不碰。
+// 返回 null 表示无法确定唯一入口，由调用方给出 tasks_tab_ambiguous。
+async function tasksTarget(task, newSpace) {
+  const tabs = await task.tabs();
+  const serviceTabs = tabs.filter(tab => {
+    try {
+      const url = new URL(tab.url);
+      return url.origin === tasksOrigin || (url.protocol === "https:" && authHosts.includes(url.hostname));
+    } catch {
+      return false;
+    }
+  });
+  const blank = tabs.length === 1 && tabs[0].url === "about:blank";
+  // 新建空间的唯一初始标签是 chrome:，只在页面数也恰为 1 时接受。
+  const fresh = newSpace && tabs.length === 1 && (await task.pages()).length === 1;
+  let target = serviceTabs.length === 1 ? serviceTabs[0] : null;
+  if (!target && !serviceTabs.length && (blank || fresh)) target = tabs[0];
+  return target ? { tab: target, open: !serviceTabs.length } : null;
+}
+
 async function run() {
   const lookup = await lookupTask(tasksSpace, "tasks_space_missing");
   if (!lookup) return;
   const { task, newSpace } = lookup;
   try {
-    const tabs = await task.tabs();
-    const serviceTabs = tabs.filter(tab => {
-      try {
-        const url = new URL(tab.url);
-        return url.origin === tasksOrigin || (url.protocol === "https:" && authHosts.includes(url.hostname));
-      } catch {
-        return false;
-      }
-    });
-    const blank = tabs.length === 1 && tabs[0].url === "about:blank";
-    // 新建空间的唯一初始标签是 chrome:，只在页面数也恰为 1 时接受。
-    const fresh = newSpace && tabs.length === 1 && (await task.pages()).length === 1;
-    let target = serviceTabs.length === 1 ? serviceTabs[0] : null;
-    if (!target && !serviceTabs.length && (blank || fresh)) target = tabs[0];
-    if (!target) {
+    const chosen = await tasksTarget(task, newSpace);
+    if (!chosen) {
       emit({ state: "tasks_tab_ambiguous", space: task.spaceId, new_space: newSpace });
       return;
     }
-    const page = target.label ? task.page(target.label) : await task.adopt(target.page);
-    if (!serviceTabs.length) await open(page, tasksUrl);
+    const page = chosen.tab.label ? task.page(chosen.tab.label) : await task.adopt(chosen.tab.page);
+    if (chosen.open) await open(page, tasksUrl);
     const outcome = await readTasks(page, input.view);
     if (outcome.state === "login_required") await task.handOff();
     emit({ ...outcome, space: task.spaceId, new_space: newSpace });
@@ -178,5 +185,171 @@ async function run() {
     emit({ state: "browser_error", space: task.spaceId, new_space: newSpace });
   }
 }
-try { await run(); }
-catch { emit({ state: "browser_error", space: input.space ?? null, new_space: false }); }
+
+// ---- 我的申请：单条办理状态 ------------------------------------------------
+
+// 正向详情只认学校 InfoPlus 的表单渲染页；签署类入口一律不点。
+const appDetailOrigin = "https://infoplus.seu.edu.cn";
+const appDetailRoute = "^/infoplus/form/[A-Za-z0-9_-]{1,64}/render$";
+const appEsealOrigin = "https://eseal.seu.edu.cn";
+const appStatuses = ["已完成", "办理中", "审批中", "处理中", "进行中", "待办理", "已办结", "已撤销", "已终止", "已退回"];
+// 卡片上的「查看」入口用一次性标记定位，点击后立即清掉。
+const appSelector = 'css=a[data-seu-cli-look="1"]';
+
+// 在已核验的首屏卡片里定位唯一一条匹配，并判定它的正向入口。
+// 只读卡片自身的 .name/.source 和 a.btn-look 的可见文本；href 只用于判别
+// 入口类型，不返回、不输出。函数体自包含（Ego page.evaluate 不传闭包）。
+function appMatch({ origin, path, name, source, esealOrigin, detailOrigin, route }) {
+  if (location.origin !== origin) return { state: "origin_unverified" };
+  if (location.pathname !== path) return { state: "route_unverified" };
+  const text = node => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
+  const visible = [...document.querySelectorAll(".list-wrapper > .card")]
+    .filter(card => card.getClientRects().length);
+  if (!visible.length) return { state: "empty" };
+  const matched = visible.filter(card =>
+    text(card.querySelector(".name")) === name && text(card.querySelector(".source")) === source);
+  if (!matched.length) return { state: "not_found" };
+  if (matched.length > 1) return { state: "ambiguous", matches: matched.length };
+  for (const stale of document.querySelectorAll("[data-seu-cli-look]")) {
+    stale.removeAttribute("data-seu-cli-look");
+  }
+  const entries = [...matched[0].querySelectorAll("a.btn-look")]
+    .filter(node => node.getClientRects().length && text(node) === "查看");
+  if (entries.length !== 1) return { state: "entry_unverified" };
+  let url;
+  try { url = new URL(entries[0].getAttribute("href") ?? "", location.href); }
+  catch { return { state: "entry_unverified" }; }
+  // 电子签章的签署入口不是办理状态查询，直接拒绝且不点击。
+  if (url.origin === esealOrigin && url.pathname.startsWith("/sign/")) {
+    return { state: "unsupported_provider", provider: "eseal" };
+  }
+  const task = url.searchParams.getAll("task");
+  if (url.origin !== detailOrigin || !new RegExp(route).test(url.pathname) || task.length !== 1 || !task[0]) {
+    return { state: "entry_unverified" };
+  }
+  entries[0].setAttribute("data-seu-cli-look", "1");
+  return { state: "found", path: url.pathname, task: task[0] };
+}
+
+// 匹配链接实例后，只读详情壳层状态。列表标题与表单标题可能不同。
+function appDetail({ origin, path, task, statuses }) {
+  const url = new URL(location.href);
+  const instance = url.searchParams.getAll("task");
+  if (url.origin !== origin || url.pathname !== path || instance.length !== 1 || instance[0] !== task) {
+    return { state: "detail_unverified" };
+  }
+  const spans = [...document.querySelectorAll(".formTop .form_top_t > span")]
+    .filter(node => node.getClientRects().length);
+  if (spans.length !== 1) return { state: "status_unverified" };
+  const label = spans[0].textContent.replace(/\s+/g, " ").trim();
+  const parts = /^(.*)\(([^()]*)\)$/.exec(label);
+  if (!parts || !parts[1].trim()) return { state: "status_unverified" };
+  const seen = parts[2].trim();
+  if (!statuses.includes(seen)) return { state: "status_unverified" };
+  return { state: "ok", status: seen };
+}
+
+function appClear() {
+  for (const node of document.querySelectorAll("[data-seu-cli-look]")) {
+    node.removeAttribute("data-seu-cli-look");
+  }
+}
+
+// 详情页连续两次读到相同结果才认为稳定；登录页优先判定。
+async function settleApplicationDetail(page, options, timeout = 12000) {
+  const deadline = Date.now() + timeout;
+  let previous = null;
+  let last = null;
+  while (Date.now() < deadline) {
+    if (await atLogin(page)) return { state: "login_required" };
+    const view = await page.evaluate(appDetail, options).catch(() => null);
+    if (view) last = view;
+    if (view?.state === "ok") {
+      const signature = JSON.stringify(view);
+      if (signature === previous) return view;
+      previous = signature;
+    } else {
+      previous = null;
+    }
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  return last ?? { state: "detail_unverified" };
+}
+
+async function readApplication(task, page, name, source) {
+  const list = await readTasks(page, "applications");
+  if (list.state !== "ok") return list;
+  if (list.scope !== "first_visible_page") return { state: "stale_unverified" };
+  const records = list.records ?? [];
+  // 首屏没有任何可见卡片：分类清晰的空列表。
+  if (!records.length) return { state: "empty", name, source, scope: "first_visible_page", count: 0 };
+  const hits = records.filter(record => record.name === name && record.source === source);
+  if (!hits.length) return { state: "not_found", name, source };
+  if (hits.length > 1) return { state: "ambiguous", name, source, matches: hits.length };
+  const match = await page.evaluate(appMatch, {
+    origin: tasksOrigin, path: tasksPath, name, source,
+    esealOrigin: appEsealOrigin, detailOrigin: appDetailOrigin, route: appDetailRoute,
+  }).catch(() => null);
+  if (!match) return { state: "stale_unverified" };
+  if (match.state !== "found") {
+    // 列表与页面不一致说明首屏又变了，不能按旧记录下结论。
+    if (["empty", "not_found", "ambiguous"].includes(match.state)) {
+      return { state: "stale_unverified" };
+    }
+    return match;
+  }
+  const pending = page.waitForEvent("popup", { timeout: 10000 }).catch(() => null);
+  let receipt;
+  try {
+    receipt = await page.click(appSelector, { label: "查看申请详情" });
+  } finally {
+    await page.evaluate(appClear).catch(() => {});
+  }
+  // target=blank 实测会开新标签；没有弹窗时回落到当前标签页，由详情校验自己确认路由。
+  let opened = receipt?.popups?.[0] ? task.page(receipt.popups[0].label) : await pending;
+  if (!opened) {
+    const matching = (await task.tabs()).filter(tab => {
+      try {
+        const url = new URL(tab.url);
+        return tab.label && url.origin === appDetailOrigin && url.pathname === match.path &&
+          url.searchParams.get("task") === match.task;
+      } catch { return false; }
+    });
+    if (matching.length === 1) opened = task.page(matching[0].label);
+  }
+  const detail = opened ?? page;
+  const outcome = await settleApplicationDetail(detail, {
+    origin: appDetailOrigin, path: match.path, task: match.task, statuses: appStatuses,
+  });
+  if (outcome.state !== "ok") return outcome;
+  return { state: "ok", name, source, status: outcome.status, scope: "first_visible_page" };
+}
+
+async function runApplication() {
+  const lookup = await lookupTask(tasksSpace, "tasks_space_missing");
+  if (!lookup) return;
+  const { task, newSpace } = lookup;
+  try {
+    const chosen = await tasksTarget(task, newSpace);
+    if (!chosen) {
+      emit({ state: "tasks_tab_ambiguous", space: task.spaceId, new_space: newSpace });
+      return;
+    }
+    const page = chosen.tab.label ? task.page(chosen.tab.label) : await task.adopt(chosen.tab.page);
+    if (chosen.open) await open(page, tasksUrl);
+    const outcome = await readApplication(task, page, input.name, input.source);
+    if (outcome.state === "login_required") await task.handOff();
+    emit({ ...outcome, space: task.spaceId, new_space: newSpace });
+  } catch {
+    emit({ state: "browser_error", space: task.spaceId, new_space: newSpace });
+  }
+}
+
+// 「申请状态」入口复用本文件的读取函数并自带入口；其余调用仍是待办列表。
+if (input.entry === "application") {
+  try { await runApplication(); }
+  catch { emit({ state: "browser_error", space: input.space ?? null, new_space: false }); }
+} else {
+  try { await run(); }
+  catch { emit({ state: "browser_error", space: input.space ?? null, new_space: false }); }
+}

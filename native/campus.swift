@@ -101,7 +101,8 @@ func observe(_ process: NSRunningApplication, includeWorkbench: Bool, includeApp
     var tabs: Set<String> = []
     var categories: [String] = []
     let deadline = ProcessInfo.processInfo.systemUptime + 2
-    for (index, control) in controls.prefix(24).enumerated() {
+    // Service tabs can push the workbench categories past the first page of controls.
+    for (index, control) in controls.enumerated() {
         if ProcessInfo.processInfo.systemUptime > deadline { break }
         let label: String? = attribute(kAXValueAttribute, of: control)
             ?? attribute(kAXTitleAttribute, of: control)

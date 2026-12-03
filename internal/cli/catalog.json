@@ -1,0 +1,380 @@
+[
+  {
+    "area": "academic",
+    "name": "课表",
+    "entry": "信息门户 → 应用中心 → 研究生课表 → 课表查看",
+    "evidence": "cli_read",
+    "read": "研究生本人能打开当前课表，已验收明确的空课表结果。教学数据以课表网页当前学期为准。",
+    "commands": [
+      "seu-cli academic timetable"
+    ],
+    "source": "https://i.seu.edu.cn/"
+  },
+  {
+    "area": "academic",
+    "name": "考试信息",
+    "entry": "信息门户 → 应用中心 → 研究生考试",
+    "evidence": "cli_read",
+    "read": "研究生本人可读显示学期及考试安排。本次验收覆盖官方页面给出无安排的结果。",
+    "commands": [
+      "seu-cli academic exams"
+    ],
+    "source": "https://i.seu.edu.cn/"
+  },
+  {
+    "area": "academic",
+    "name": "成绩查询",
+    "entry": "信息门户 → 应用中心 → 成绩查询",
+    "evidence": "entry_seen",
+    "read": "账号可看到成绩查询入口。成绩字段按学段与教务权限提供。",
+    "source": "https://i.seu.edu.cn/"
+  },
+  {
+    "area": "academic",
+    "name": "电子成绩单",
+    "entry": "信息门户 → 应用中心 → 电子成绩单",
+    "evidence": "entry_seen",
+    "read": "已核实入口。学校教务通知确认数智东南提供带电子章的本科成绩单。",
+    "confirmation": "下载和用途由本人选择。",
+    "source": "https://jwc.seu.edu.cn/2026/0509/c21680a567117/page.htm"
+  },
+  {
+    "area": "academic",
+    "name": "学业生涯",
+    "entry": "信息门户 → 应用中心 → 我的学业生涯",
+    "evidence": "entry_seen",
+    "read": "账号可见个人学业生涯入口。已核实入口名称，业务数据待单独验收。",
+    "source": "https://i.seu.edu.cn/"
+  },
+  {
+    "area": "academic",
+    "name": "学位进度查询",
+    "entry": "数智东南 → 工作台 → 学位进度查询",
+    "evidence": "entry_seen",
+    "read": "已打开学位申请进度查询及毕业申请进度查询。两个查询结果页待进一步验证。",
+    "confirmation": "学位或毕业申请由学生及有权审批人员按流程确认。",
+    "source": "https://seugs.seu.edu.cn/2023/0421/c28879a442527/page.htm"
+  },
+  {
+    "area": "academic",
+    "name": "研究生请假",
+    "entry": "信息门户 → 应用中心 → 研究生请假",
+    "evidence": "form_seen",
+    "read": "研究生会话已打开请假表单并确认有可填字段。提交回执待真实业务验收。",
+    "prepare": "可先整理请假时间、事由及表单所需附件。",
+    "confirmation": "本人核对申请并提交，后续按页面所示审批。",
+    "source": "https://i.seu.edu.cn/"
+  },
+  {
+    "area": "academic",
+    "name": "研究生节假日去向",
+    "entry": "信息门户 → 应用中心 → 研究生节假日去向",
+    "evidence": "entry_seen",
+    "read": "账号可见节假日去向入口。填报开放时间和回执待当前批次验证。",
+    "prepare": "可向本人收集所属假期及出返校安排，用作填报草稿。",
+    "confirmation": "本人确认实际去向和提交。",
+    "source": "https://i.seu.edu.cn/"
+  },
+  {
+    "area": "academic",
+    "name": "研究生证明",
+    "entry": "信息门户 → 应用中心 → 研究生证明打印",
+    "evidence": "entry_seen",
+    "read": "账号可见证明打印入口。证明类型和签章下载权限由业务页确定。",
+    "prepare": "可先整理所需证明类型和使用目的。",
+    "confirmation": "由本人选择用途并下载或打印。",
+    "source": "https://i.seu.edu.cn/"
+  },
+  {
+    "area": "academic",
+    "name": "研究生证补办",
+    "entry": "信息门户 → 应用中心 → 研究生证补办",
+    "evidence": "entry_seen",
+    "read": "账号可见补办入口。材料、缴费及回执待具体办理验证。",
+    "prepare": "可按业务提示整理遗失说明和必要材料。",
+    "confirmation": "本人核对并确认补办，涉及缴费时由本人办理。",
+    "source": "https://i.seu.edu.cn/"
+  },
+  {
+    "area": "academic",
+    "name": "素养讲座",
+    "entry": "信息门户 → 应用中心 → 素养讲座",
+    "evidence": "entry_seen",
+    "read": "账号可见讲座入口。可报名活动和出勤记录取决于服务开放范围。",
+    "confirmation": "报名和参加由本人决定。",
+    "source": "https://i.seu.edu.cn/"
+  },
+  {
+    "area": "academic",
+    "name": "云课堂",
+    "entry": "信息门户 → 应用中心 → 云课堂",
+    "evidence": "entry_seen",
+    "read": "账号可见云课堂入口。课程、内容和作业权限以教学平台为准。",
+    "confirmation": "作业提交及学习活动由本人确认。",
+    "source": "https://i.seu.edu.cn/"
+  },
+  {
+    "area": "academic",
+    "name": "第二课堂",
+    "entry": "信息门户 → 应用中心 → 第二课堂",
+    "evidence": "entry_seen",
+    "read": "账号可见第二课堂入口。活动、个人记录和报名资格需在服务页核对。",
+    "confirmation": "本人确认报名或学分申报。",
+    "source": "https://i.seu.edu.cn/"
+  },
+  {
+    "area": "academic",
+    "name": "迎新服务",
+    "entry": "数智东南 → 迎新服务，也可经学校迎新网进入",
+    "evidence": "entry_seen",
+    "read": "已有门户入口，学校迎新指南列有住宿查询、医保登记、绿色通道和报到等。",
+    "prepare": "按新生类别整理必填事项、材料和办理顺序。",
+    "confirmation": "新生本人确认登记和报到，缴费由本人办理。",
+    "source": "https://yingxin.seu.edu.cn/2026/0806/c27744a578902/page.htm"
+  },
+  {
+    "area": "academic",
+    "name": "就业服务",
+    "entry": "信息门户 → 应用中心 → 就业服务",
+    "evidence": "entry_seen",
+    "read": "账号可见就业服务入口。岗位、个人去向和协议等业务权限待具体查验。",
+    "confirmation": "申请、登记及协议由本人核对确认。",
+    "source": "https://i.seu.edu.cn/"
+  },
+  {
+    "area": "academic",
+    "name": "数智学工",
+    "entry": "数智东南 → 工作台 → 数智学工",
+    "evidence": "entry_seen",
+    "read": "已进入实际业务，当前账号返回 Unauthorized 和重新登录入口。个人菜单需要学工系统授权。",
+    "source": "https://nic.seu.edu.cn/fwzn/xxxtjs/szdnApp.htm"
+  },
+  {
+    "area": "library",
+    "name": "图书借阅",
+    "entry": "图书馆 OPAC → 我的图书馆 → 当前借阅",
+    "evidence": "cli_read",
+    "read": "通过本人会话读取当前借阅，已验收官方空状态。真实在借条目的应还日期待有数据时复核。",
+    "confirmation": "续借及预约是独立业务，需本人确认。",
+    "commands": [
+      "seu-cli library loans"
+    ],
+    "source": "https://libopac.seu.edu.cn/opac/search_adv.php"
+  },
+  {
+    "area": "library",
+    "name": "研修间预约",
+    "entry": "图书馆空间预约 → 校区 → 区域",
+    "evidence": "cli_read",
+    "read": "已验证校区和区域目录、房间日期、预约标记与时间轴中的未占用区间。实际预约资格以图书馆系统为准。",
+    "prepare": "按校区、区域、日期和所需容量整理候选房间。",
+    "confirmation": "预约由本人确认具体房间与时段。",
+    "commands": [
+      "seu-cli library rooms"
+    ],
+    "source": "https://libic.seu.edu.cn/"
+  },
+  {
+    "area": "library",
+    "name": "ChatSEU",
+    "entry": "数智东南 → 工作台 → ChatSEU，也可经网络与信息中心官网进入",
+    "evidence": "entry_seen",
+    "read": "数智东南工作台及学校网络与信息中心均列出入口。个人对话和可用模型由平台授权。",
+    "confirmation": "发送对话内容由本人授权。",
+    "source": "https://nic.seu.edu.cn/"
+  },
+  {
+    "area": "library",
+    "name": "云盘",
+    "entry": "信息门户 → 应用中心 → 东大云盘",
+    "evidence": "entry_seen",
+    "read": "已到达东大云盘的业务登录界面。文件列表及共享范围由云盘会话授权。",
+    "confirmation": "共享范围由文件所有者确认。",
+    "source": "https://pan.seu.edu.cn/"
+  },
+  {
+    "area": "library",
+    "name": "星火科研助手",
+    "entry": "信息门户 → 应用中心 → 星火科研助手",
+    "evidence": "entry_seen",
+    "read": "已打开科研助手网页，可看到文献和论文相关功能。个人会话、数据及上传范围需要业务验证。",
+    "confirmation": "上传材料和发送内容由本人确认。",
+    "source": "https://xhresearch.seu.edu.cn/"
+  },
+  {
+    "area": "library",
+    "name": "WPS 365",
+    "entry": "信息门户 → 应用中心 → WPS 365",
+    "evidence": "entry_seen",
+    "read": "门户打开了 WPS 的账号登录页。登录后可读范围由文档权限决定。",
+    "confirmation": "分享与改变访问范围由文件所有者确认。",
+    "source": "https://i.seu.edu.cn/"
+  },
+  {
+    "area": "library",
+    "name": "大型仪器",
+    "entry": "信息门户 → 应用中心 → 大型仪器",
+    "evidence": "entry_seen",
+    "read": "已到达仪器平台，页面显示预约和登录入口。仪器资质与余量以具体资源为准。",
+    "prepare": "可先整理仪器、样品、所需时间和联系信息。",
+    "confirmation": "本人和设备管理人员按平台要求确认预约。",
+    "source": "https://dxyq.seu.edu.cn/"
+  },
+  {
+    "area": "library",
+    "name": "东大Git",
+    "entry": "信息门户 → 应用中心 → 东大Git",
+    "evidence": "entry_seen",
+    "read": "已打开学校 GitLab，可见登录和探索入口。仓库权限由对应项目配置。",
+    "source": "https://gitlab.seu.edu.cn/"
+  },
+  {
+    "area": "library",
+    "name": "开源镜像",
+    "entry": "信息门户 → 应用中心 → 开源镜像",
+    "evidence": "entry_seen",
+    "read": "已打开公开镜像站，可查看镜像列表和同步状态。",
+    "source": "https://mirrors.seu.edu.cn/"
+  },
+  {
+    "area": "library",
+    "name": "校盲评阅书",
+    "entry": "数智东南 → 工作台 → 校盲评阅书",
+    "evidence": "entry_seen",
+    "read": "客户端已打开自助打印入口。研究生院说明评阅结果全部返回后可查看，并可在数智东南下载盖章版评阅书。",
+    "confirmation": "由论文作者核对并领取本人评阅书。",
+    "source": "https://seugs.seu.edu.cn/2025/0624/c28877a534176/page.htm"
+  },
+  {
+    "area": "library",
+    "name": "实验室防控",
+    "entry": "数智东南 → 工作台 → 实验室防控",
+    "evidence": "entry_seen",
+    "read": "客户端已打开统一身份认证。个人业务菜单待服务授权。学校公开制度可查实验室安全及防控要求。",
+    "confirmation": "实际报告由具有相应职责的实验室人员确认。",
+    "source": "https://sbc.seu.edu.cn/5584/list.htm"
+  },
+  {
+    "area": "administration",
+    "name": "待办中心",
+    "entry": "信息门户 → 个人中心 → 我的待办／我的申请",
+    "evidence": "cli_read",
+    "read": "本人待办和申请首批列表可读。InfoPlus 已验证办单详情页会显示明确的流程状态。",
+    "prepare": "可根据有权查阅的事项说明整理处理材料。",
+    "confirmation": "审批或确认由表单分配的有权办理人完成。",
+    "commands": [
+      "seu-cli portal tasks",
+      "seu-cli portal application"
+    ],
+    "source": "https://todo.seu.edu.cn/h5/pages/my/TodoList"
+  },
+  {
+    "area": "administration",
+    "name": "签章中心",
+    "entry": "数智东南 → 工作台 → 签章中心",
+    "evidence": "entry_seen",
+    "read": "入口已见。学校公开示例包括提交盖章材料以及本人签名、审批后盖章的不同步骤。",
+    "prepare": "预先核对文件版本、签署人和依据。",
+    "confirmation": "签署及盖章由业务授权人员确认。",
+    "source": "https://radio.seu.edu.cn/2018/0511/c19216a218257/page.htm"
+  },
+  {
+    "area": "administration",
+    "name": "合同平台",
+    "entry": "数智东南 → 工作台 → 合同平台",
+    "evidence": "entry_seen",
+    "read": "已打开合同平台，当前账号被业务系统判定为无效用户。采购平台发布合同平台相关公告，查询和办理需有合同系统权限。",
+    "prepare": "按合同业务整理主体、标的、审批材料等，在校内流程中交核。",
+    "confirmation": "签约由有权代表及审批人员完成。",
+    "source": "https://dnzb.seu.edu.cn/sfw_cms/e?page=cms.index"
+  },
+  {
+    "area": "administration",
+    "name": "档案预约",
+    "entry": "信息门户 → 应用中心 → 档案预约",
+    "evidence": "entry_seen",
+    "read": "已打开档案预约。学校办事说明提供实名认证、在线申请和查看办理进度的流程。",
+    "prepare": "可按档案事项准备查档对象、用途、材料和计划时间。",
+    "confirmation": "本人完成实名认证并核对预约或申请。",
+    "source": "https://archives.seu.edu.cn/"
+  },
+  {
+    "area": "administration",
+    "name": "组织",
+    "entry": "信息门户 → 应用中心 → 组织",
+    "evidence": "entry_seen",
+    "read": "入口进入独立认证。当前会话的业务角色和组织数据权限待该服务核验。",
+    "confirmation": "涉及转接、审批或组织变更时由相应角色核对。",
+    "source": "https://i.seu.edu.cn/"
+  },
+  {
+    "area": "administration",
+    "name": "廉洁意见",
+    "entry": "信息门户 → 应用中心 → 廉洁意见",
+    "evidence": "entry_seen",
+    "read": "已确认入口。个人意见提交、回执和可见范围待具体业务验证。",
+    "prepare": "可先整理事实、事项和拟提交材料。",
+    "confirmation": "本人复核内容、接收渠道和披露范围后确认。",
+    "source": "https://i.seu.edu.cn/"
+  },
+  {
+    "area": "identity",
+    "name": "心理咨询",
+    "entry": "数智东南 → 工作台 → 心理咨询，也可查看学生处的咨询预约",
+    "evidence": "entry_seen",
+    "read": "校园心理中心发布预约指引，工作台可见入口。本人可约名额待登录服务核验。",
+    "prepare": "可按官方说明协助查找预约渠道和准备时间偏好。",
+    "confirmation": "本人确认预约，咨询由专业人员提供。",
+    "source": "https://xsc.seu.edu.cn/23817/list.htm"
+  },
+  {
+    "area": "identity",
+    "name": "健康管理",
+    "entry": "数智东南 → 工作台 → 健康管理 → 健康预约服务",
+    "evidence": "entry_seen",
+    "read": "已打开体检预约系统。学校指引说明体检开放时段、名额及报告查询方式。当前账号可约批次待验证。",
+    "prepare": "可协助找体检入口与时间，按页面所需信息预先整理。",
+    "confirmation": "本人核对健康信息和体检预约。",
+    "source": "https://nic.seu.edu.cn/info/1011/1654.htm"
+  },
+  {
+    "area": "identity",
+    "name": "移动医疗",
+    "entry": "数智东南 → 工作台 → 移动医疗",
+    "evidence": "entry_seen",
+    "read": "已打开东南大学医院的医院信息、医院服务和我的。学校说明列有报告、门诊缴费退费及药品项目查询。",
+    "prepare": "可协助定位查询菜单和公共服务说明。",
+    "confirmation": "本人核对诊疗资料，医疗服务由校医院提供。",
+    "source": "https://nic.seu.edu.cn/info/1011/1654.htm"
+  },
+  {
+    "area": "identity",
+    "name": "人脸采集",
+    "entry": "数智东南 → 工作台 → 人脸采集",
+    "evidence": "entry_seen",
+    "read": "工作台可见。校园卡说明确认该入口用于提交本人照片以供刷脸业务使用。",
+    "prepare": "可查看学校所列的采集要求。",
+    "confirmation": "本人完成面部采集及核验。",
+    "source": "https://nic.seu.edu.cn/info/1098/2012.htm"
+  },
+  {
+    "area": "identity",
+    "name": "虎踞龙蟠",
+    "entry": "数智东南 → 工作台 → 虎踞龙蟠，也可经学校主页进入",
+    "evidence": "entry_seen",
+    "read": "学校官网导航和工作台可见此校园论坛入口。网页入口会经过校园网络验证，阅读权限以论坛为准。",
+    "prepare": "可协助写发帖草稿。",
+    "confirmation": "发帖由本人确认，论坛要求实名认证。",
+    "source": "https://www.seu.edu.cn/217/list.htm"
+  },
+  {
+    "area": "identity",
+    "name": "玻尔导航",
+    "entry": "数智东南 → 工作台 → 玻尔导航，也可经信息门户应用中心进入",
+    "evidence": "entry_seen",
+    "read": "已在工作台确认入口，门户打开 Bohrium 的学校接入页。平台授权后的项目、额度和资源待业务页验证。",
+    "prepare": "可协助定位入口和梳理科研任务。",
+    "confirmation": "本人确认平台登录、材料上传和任何资源开通。",
+    "source": "https://i.seu.edu.cn/"
+  }
+]
