@@ -81,6 +81,21 @@ func TestRepairDraftAndExitCodes(t *testing.T) {
 	}
 }
 
+func TestListAlias(t *testing.T) {
+	for _, args := range [][]string{nil, {"报修咨询服务"}, {"未知服务"}} {
+		wantCode, wantOutput, wantDiagnostics := invoke(append([]string{"services"}, args...)...)
+		code, output, diagnostics := invoke(append([]string{"list"}, args...)...)
+		if code != wantCode || output != wantOutput || diagnostics != wantDiagnostics {
+			t.Fatalf("list %v: got status %d, output %q and stderr %q", args, code, output, diagnostics)
+		}
+	}
+
+	schema := readResult(t, 0, "schema", "list")
+	if path := schema["command"].([]any); len(path) != 1 || path[0] != "services" {
+		t.Fatal(schema)
+	}
+}
+
 func TestSpendingTotals(t *testing.T) {
 	rows := []transaction{
 		{Date: "2026-01-13", Time: "11:00:00", Description: "测试餐厅-电子账户消费", Payment: "电子账户消费", Amount: "−10.31"},

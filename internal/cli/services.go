@@ -23,7 +23,7 @@ type integration struct {
 var integrations = []integration{
 	{"校园卡", "https://i.seu.edu.cn/", []string{"seu-cli balance card", "seu-cli spending"}},
 	{"网络服务", "https://selfservice.seu.edu.cn/Self/", []string{"seu-cli balance network"}},
-	{"报修咨询服务", repairPortal, []string{"seu-cli repair schema", "seu-cli repair open", "seu-cli repair prepare"}},
+	{"报修咨询服务", repairPortal, []string{"seu-cli repair schema", "seu-cli repair draft", "seu-cli repair open", "seu-cli repair prepare"}},
 }
 
 type workbenchApp struct {
@@ -80,7 +80,8 @@ func readWorkbench(ctx context.Context) (workbenchCatalog, error) {
 func addServices(root *cobra.Command, commands *registry) {
 	cmd := &cobra.Command{
 		Use: "services [name]", Short: "查看已接入的服务，或用 --live 读取工作台目录",
-		Args: cobra.MaximumNArgs(1),
+		Aliases: []string{"list"},
+		Args:    cobra.MaximumNArgs(1),
 	}
 	var live bool
 	cmd.Flags().BoolVar(&live, "live", false, "读取数智东南当前的工作台应用列表")

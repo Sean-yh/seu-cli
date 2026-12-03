@@ -96,7 +96,10 @@ func newRoot() *cobra.Command {
 	var commands registry
 	commands.add(root, &cobra.Command{
 		Use: "schema [command ...]", Short: "查看命令的参数、登录要求和操作影响",
-	}, "none", "read", func(_ *cobra.Command, args []string) (result, error) {
+	}, "none", "read", func(cmd *cobra.Command, args []string) (result, error) {
+		if target, remaining, err := cmd.Root().Find(args); err == nil && len(remaining) == 0 {
+			args = strings.Fields(target.CommandPath())[1:]
+		}
 		return commands.describe(args), nil
 	}, positional("command", "命令路径，例如 repair prepare", "*", []string{}))
 
