@@ -107,6 +107,7 @@ func newRoot() *cobra.Command {
 	addServices(root, &commands)
 	addSpending(root, &commands)
 	addBalance(root, &commands)
+	addNetwork(root, &commands)
 	addRepair(root, &commands)
 	return root
 }
