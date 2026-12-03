@@ -112,4 +112,5 @@ func addPortal(root *cobra.Command, commands *registry) {
 		}
 		return result{body: report}, nil
 	}, positional("keyword", "服务名称关键词，留空则读取当前可见的一批应用", "?", ""))
+	addPortalTasks(group, commands)
 }
