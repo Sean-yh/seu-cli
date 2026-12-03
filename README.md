@@ -1,19 +1,19 @@
 # seu-cli
 
-面向 macOS 的东南大学校园服务命令行工具。支持查询网费与校园卡余额、读取校园网用量和账单、统计校园卡消费、查找数智东南和信息门户应用、查询个人待办与申请、查看公开校历和接驳车入口，以及查询报修进度和准备报修草稿。命令以 JSON 输出，适合脚本和 Agent 调用。
+面向 macOS 的东南大学校园服务命令行工具。支持查询网费、校园卡消费、报修进度、研究生课表和考试、当前借阅、研修间及个人申请。命令以 JSON 输出，适合脚本和 Agent 调用。
 
 ## 安装
 
 用 Node.js 18 或更新版本，在 macOS 上安装已构建的 npm 包。包内包含 Apple Silicon 和 Intel 的程序，安装后提供 `seu-cli` 和 `seu-campus` 两条命令。
 
 ```bash
-npm install -g ./dist/seu-cli-0.5.0.tgz
+npm install -g ./dist/seu-cli-0.6.0.tgz
 seu-cli --version
 ```
 
-可重新安装更新版本的 npm 包以升级，用 `npm uninstall -g seu-cli` 卸载。已有旧版命令的用户可用 `npm exec --package=./dist/seu-cli-0.5.0.tgz -- seu-cli --version` 先试用，再切换安装方式。
+可重新安装更新版本的 npm 包以升级，用 `npm uninstall -g seu-cli` 卸载。已有旧版命令的用户可用 `npm exec --package=./dist/seu-cli-0.6.0.tgz -- seu-cli --version` 先试用，再切换安装方式。
 
-门户应用、待办中心、校历、校园网和校园卡查询、报修记录及在线报修表单使用 Ego Lite 的 `ego-browser`。实时工作台读取使用包内的 Swift 辅助程序，需要数智东南客户端和 macOS 辅助功能权限。
+实时网页业务使用 Ego Lite 的 `ego-browser`。实时工作台读取使用包内的 Swift 辅助程序，需要数智东南客户端和 macOS 辅助功能权限。
 
 ## 使用
 
@@ -25,9 +25,17 @@ seu-cli --version
 | `seu-cli list` | 列出已经接入的服务和命令 |
 | `seu-cli list --live` | 读取数智东南当前工作台，打开「全部应用」可查看完整目录 |
 | `seu-cli list 校园卡` | 查看校园卡的入口和可用命令 |
+| `seu-cli catalog --area academic` | 查看已盘点的校园服务、入口、验证范围和办理条件 |
+| `seu-cli catalog 研修间` | 查找特定服务的入口、证据和可用命令 |
 | `seu-cli portal apps 课表` | 按应用名称查询当前账号能看到的门户入口 |
 | `seu-cli portal tasks` | 读取「我的待办」首批事项 |
 | `seu-cli portal tasks --view applications` | 读取「我的申请」首批事项的名称、来源和时间 |
+| `seu-cli portal application '事项名称' --source '来源'` | 读取首批列表中唯一匹配的 InfoPlus 申请状态 |
+| `seu-cli academic timetable` | 读取研究生本人当前课表 |
+| `seu-cli academic exams` | 读取研究生本人当前学期考试信息 |
+| `seu-cli library loans` | 查询「我的图书馆」当前借阅 |
+| `seu-cli library rooms --campus 九龙湖校区` | 查看图书馆空间预约的校区区域列表 |
+| `seu-cli library rooms --area 三楼中厅西侧 --date 2026-12-04` | 查看指定区域和日期的房间占用时段 |
 | `seu-cli campus calendar` | 查询当前学年公开校历及附件 |
 | `seu-cli campus calendar --year 2025-2026` | 查询指定学年公开校历 |
 | `seu-cli campus shuttle` | 查看东南大学接驳车实时入口和公告来源 |
@@ -46,6 +54,10 @@ seu-cli --version
 | `seu-cli repair prepare --help` | 查看填写报修草稿所需的参数 |
 
 `list` 是 `services` 的别名。实时目录中的 `cli_available` 表示已有可调用的命令，`catalogued` 表示工作台已发现该入口。用 `schema` 查询具体命令的参数、登录要求和操作影响。
+
+`catalog` 是随包附带的服务盘点，支持 `academic`、`library`、`administration`、`identity` 四个领域。每项记录服务入口与已验证的范围。证据值 `cli_read` 表示已有只读命令，`form_seen` 表示已进入表单，`entry_seen` 表示账号可见入口。部分业务需独立认证或角色授权，细节见条目的 `read`、`prepare` 和 `confirmation`。
+
+课表和考试读取学校当前学期页面上可见的记录。查询图书研修间时，可先列出区域，再传入能唯一匹配的区域前缀和日期。房间结果的 `segments` 是网页标记的占用或关闭时段，`unoccupied` 是能够核验的其余时间。预约资格与实时余量以图书馆系统为准。查询申请详情时，`事项名称` 和 `来源` 使用「我的申请」列表中显示的值。
 
 消费统计按上海时间计算自然日，默认包含当天及之前六天。指定日期时，`--from` 和 `--to` 要一起传入，统计包含起止两天。每次查询请选择指定日期或 `--days`。餐饮支出按账单中的商户名称识别。
 
