@@ -1,0 +1,28 @@
+{
+  "name": "seu-cli",
+  "version": "0.2.0",
+  "description": "Southeast University campus services CLI for macOS",
+  "bin": {
+    "seu-cli": "bin/seu-cli.cjs",
+    "seu-campus": "bin/seu-campus.cjs"
+  },
+  "files": [
+    "bin/*.cjs",
+    "build/npm-native/"
+  ],
+  "os": ["darwin"],
+  "cpu": ["arm64", "x64"],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "node scripts/build-npm.mjs",
+    "test": "go test ./...",
+    "prepack": "npm run build",
+    "pack:release": "mkdir -p dist && npm pack --pack-destination dist"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xiaoan17/seu-cli.git"
+  }
+}

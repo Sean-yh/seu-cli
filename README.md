@@ -4,18 +4,16 @@
 
 ## 安装
 
-用 uv 在 macOS 安装。uv 会创建独立的 Python 环境，并安装 `seu-cli` 和 `seu-campus` 两条命令。[安装 uv](https://docs.astral.sh/uv/getting-started/installation/)
+用 Node.js 18 或更新版本，在 macOS 上安装已构建的 npm 包。包内包含 Apple Silicon 和 Intel 的程序，安装后提供 `seu-cli` 和 `seu-campus` 两条命令。
 
 ```bash
-uv tool install git+https://github.com/xiaoan17/seu-cli.git
+npm install -g ./dist/seu-cli-0.2.0.tgz
 seu-cli --version
 ```
 
-首次安装时，若 uv 提示命令目录尚未加入 `PATH`，运行 `uv tool update-shell` 后打开新终端。
+可重新安装更新版本的 npm 包以升级，用 `npm uninstall -g seu-cli` 卸载。已有旧版命令的用户可用 `npm exec --package=./dist/seu-cli-0.2.0.tgz -- seu-cli --version` 先试用，再切换安装方式。
 
-用 `uv tool upgrade seu-cli` 升级，用 `uv tool uninstall seu-cli` 卸载。旧版通过复制文件安装的用户可先移动原有的两个命令作为备份，再交给 uv 管理。
-
-余额、账单和在线报修表单使用 Ego Lite 的 `ego-browser`。实时工作台读取需要数智东南客户端、Swift 和 macOS 辅助功能权限。
+余额、账单和在线报修表单使用 Ego Lite 的 `ego-browser`。实时工作台读取使用包内的 Swift 辅助程序，需要数智东南客户端和 macOS 辅助功能权限。
 
 ## 使用
 
@@ -45,12 +43,13 @@ seu-cli --version
 
 ## 维护
 
-`seu_cli/cli.py` 处理命令和浏览器流程，随包分发的 `campus.swift` 读取数智东南的客户端状态和当前工作台。每轮扩展一个可验证的用户场景，同时补充帮助、参数查询和使用示例。
+Go 和 Cobra 管理命令与参数，`internal/cli/browser` 中的脚本在浏览器执行校园业务流程，`native/campus.swift` 读取数智东南客户端。每轮扩展一个可验证的用户场景，同时补充帮助、参数查询和使用示例。
+
+在 macOS 上安装 Go 1.23 或更新版本及 Apple Command Line Tools，即可测试和构建 npm 包。每个架构的两个可执行文件会编译到同一个 npm 包中。
 
 ```bash
-uv tool install .
-seu-cli schema spending
-python3 -m unittest discover -s tests
+npm test
+npm run pack:release
 ```
 
 个人账单、报修附件和浏览器诊断文件可保存在 Git 忽略的 `exports/` 或 `local/` 内。提交样例时使用虚构数据。

@@ -1,0 +1,154 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"time"
+
+	"github.com/spf13/cobra"
+)
+
+const appName = "数智东南"
+
+type integration struct {
+	name     string
+	portal   string
+	commands []string
+}
+
+var integrations = []integration{
+	{"校园卡", "https://i.seu.edu.cn/", []string{"seu-cli balance card", "seu-cli spending"}},
+	{"网络服务", "https://selfservice.seu.edu.cn/Self/", []string{"seu-cli balance network"}},
+	{"报修咨询服务", repairPortal, []string{"seu-cli repair schema", "seu-cli repair open", "seu-cli repair prepare"}},
+}
+
+type workbenchApp struct {
+	Name     string `json:"name"`
+	Subtitle string `json:"subtitle"`
+}
+
+type workbenchCatalog struct {
+	App        string         `json:"app"`
+	Apps       []workbenchApp `json:"apps"`
+	Version    string         `json:"version"`
+	Build      string         `json:"build"`
+	Categories []string       `json:"categories"`
+	Error      string         `json:"error"`
+}
+
+func campusExecutable() (string, error) {
+	if executable, err := os.Executable(); err == nil {
+		if resolved, err := filepath.EvalSymlinks(executable); err == nil {
+			executable = resolved
+		}
+		// Prefer the helper installed with this CLI.
+		path := filepath.Join(filepath.Dir(executable), "seu-campus")
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
+			return path, nil
+		}
+	}
+	if path, err := exec.LookPath("seu-campus"); err == nil {
+		return path, nil
+	}
+	return "", errors.New("没有找到 seu-campus 辅助程序。")
+}
+
+func readWorkbench(ctx context.Context) (workbenchCatalog, error) {
+	var report workbenchCatalog
+	bin, err := campusExecutable()
+	if err != nil {
+		return report, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, "catalog")
+	cmd.WaitDelay = 2 * time.Second
+	output, runErr := cmd.Output()
+	if ctx.Err() != nil {
+		return report, ctx.Err()
+	}
+	if err := json.Unmarshal(output, &report); err != nil {
+		return report, errors.New("无法读取数智东南工作台目录。")
+	}
+	return report, runErr
+}
+
+func addServices(root *cobra.Command, commands *registry) {
+	cmd := &cobra.Command{
+		Use: "services [name]", Short: "查看已接入的服务，或用 --live 读取工作台目录",
+		Args: cobra.MaximumNArgs(1),
+	}
+	var live bool
+	cmd.Flags().BoolVar(&live, "live", false, "读取数智东南当前的工作台应用列表")
+	commands.add(root, cmd, "desktop_session_for_live", "read", func(cmd *cobra.Command, args []string) (result, error) {
+		name := ""
+		if len(args) == 1 {
+			name = args[0]
+		}
+		return services(cmd.Context(), name, live), nil
+	}, positional("name", "按应用名称查看详情", "?", nil))
+}
+
+func services(ctx context.Context, name string, live bool) result {
+	var catalog workbenchCatalog
+	scope := "registered_services"
+	if live {
+		var err error
+		catalog, err = readWorkbench(ctx)
+		if err != nil || catalog.Error != "" {
+			message := catalog.Error
+			if message == "" {
+				message = err.Error()
+			}
+			return result{body: object{"state": "catalog_unavailable", "message": message}, code: 1}
+		}
+		scope = "visible_workbench"
+	} else {
+		catalog.App = appName
+		for _, service := range integrations {
+			catalog.Apps = append(catalog.Apps, workbenchApp{Name: service.name})
+		}
+	}
+	entries := make([]object, 0, len(catalog.Apps))
+	available := 0
+	var selected object
+	for _, app := range catalog.Apps {
+		entry := object{"name": app.Name, "state": "catalogued"}
+		if app.Subtitle != "" {
+			entry["subtitle"] = app.Subtitle
+		}
+		for _, service := range integrations {
+			if app.Name == service.name {
+				entry["state"] = "cli_available"
+				entry["portal"] = service.portal
+				entry["commands"] = service.commands
+				available++
+				break
+			}
+		}
+		if selected == nil && name != "" && (name == app.Name || name == app.Subtitle) {
+			selected = entry
+		}
+		entries = append(entries, entry)
+	}
+	if name != "" && selected == nil {
+		return result{body: object{"state": "service_not_found", "name": name, "scope": scope}, code: 1}
+	}
+	report := object{
+		"state": "ok", "app": catalog.App, "scope": scope,
+		"count": len(entries), "cli_available": available,
+	}
+	if live {
+		report["version"], report["build"], report["categories"] = catalog.Version, catalog.Build, catalog.Categories
+	}
+	if name == "" {
+		report["services"] = entries
+	} else {
+		report["service"] = selected
+	}
+	return result{body: report}
+}
