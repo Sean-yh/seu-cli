@@ -103,6 +103,7 @@ func newRoot() *cobra.Command {
 		return commands.describe(args), nil
 	}, positional("command", "命令路径，例如 repair prepare", "*", []string{}))
 
+	addDoctor(root, &commands)
 	addServices(root, &commands)
 	addSpending(root, &commands)
 	addBalance(root, &commands)
