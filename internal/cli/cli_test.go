@@ -58,7 +58,7 @@ func TestCommandSchema(t *testing.T) {
 	}
 
 	group := readResult(t, 0, "schema", "repair")
-	if len(group["commands"].([]any)) != 4 {
+	if len(group["commands"].([]any)) != 5 {
 		t.Fatal(group)
 	}
 	prepare := readResult(t, 0, "schema", "repair", "prepare")
