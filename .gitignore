@@ -1,0 +1,16 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+
+/local/
+/exports/
+.env
+.env.*
+*.har
+*.log
+*.key
+*.pem
+auth.json
+cookies.json
+storage_state.json
