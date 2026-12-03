@@ -1,0 +1,281 @@
+
+const portalSpace = "东南大学门户应用查询";
+const portalOrigin = "https://i.seu.edu.cn";
+const portalHomePath = "/index.html";
+// 应用中心入口与内容都在这个同源 iframe 里。
+const portalFramePath = "/SYS_TEMPLATE_DESIGN/pc/index.html";
+const portalFrameRoot = "/SYS_TEMPLATE_DESIGN/";
+const portalEntryLabel = "应用中心";
+const portalInputPlaceholder = "请输入服务名称";
+const portalEmptyText = "未找到相关服务";
+// 只读取当前可见的一批结果，不滚动、不翻页，也不代表全量应用。
+const portalBatchLimit = 50;
+
+const portalExactText = label => "text=" + JSON.stringify(label);
+
+function portalRoute() {
+  return { origin: location.origin, path: location.pathname };
+}
+
+function portalHost(origin) {
+  try { return new URL(origin).hostname; } catch { return null; }
+}
+
+// 失败分支只回状态和诊断计数，不回任何页面地址或页面文本。
+// 入口在同源 iframe 里：只认 同源 + 该路由 + 唯一可见的 .nav__title。
+// 函数体自包含（Ego page.evaluate 不传闭包），常量经参数传入。
+function portalEntryView(spec) {
+  if (location.origin !== spec.origin) return { state: "origin_unverified" };
+  if (location.pathname !== spec.homePath) return { state: "route_unverified" };
+  const docs = [];
+  for (const frame of document.querySelectorAll("iframe")) {
+    let view = null;
+    let doc = null;
+    try { view = frame.contentWindow.location; } catch { view = null; }
+    if (!view || view.origin !== spec.origin || view.pathname !== spec.framePath) continue;
+    try { doc = frame.contentDocument; } catch { doc = null; }
+    if (doc) docs.push(doc);
+  }
+  if (docs.length !== 1) return { state: "entry_unverified", frames: docs.length, matches: 0 };
+  const matches = [...docs[0].querySelectorAll(".nav__title")].filter(node =>
+    node.getClientRects().length > 0
+    && node.textContent.trim() === spec.label);
+  if (matches.length !== 1) return { state: "entry_unverified", frames: 1, matches: matches.length };
+  return { state: "ok", matches: 1 };
+}
+
+// 只认：同源 + 模板路由下的 iframe + 唯一的搜索框和搜索按钮。
+// active 用来确认当前就是应用中心，而不是另一个同样带卡片的结果页。
+function portalPanelView(spec) {
+  if (location.origin !== spec.origin) return { state: "origin_unverified" };
+  if (location.pathname !== spec.homePath) return { state: "route_unverified" };
+  const panels = [];
+  for (const frame of document.querySelectorAll("iframe")) {
+    let view = null;
+    let doc = null;
+    try { view = frame.contentWindow.location; } catch { view = null; }
+    if (!view || view.origin !== spec.origin || !view.pathname.startsWith(spec.frameRoot)) continue;
+    try { doc = frame.contentDocument; } catch { doc = null; }
+    if (!doc) continue;
+    const card = doc.querySelector(".allServiceCard");
+    if (!card || !card.getClientRects().length) continue;
+    panels.push({
+      inputs: card.querySelectorAll('input[placeholder="' + spec.placeholder + '"]').length,
+      buttons: card.querySelectorAll(".allServiceItem_input_button").length,
+      active: [...doc.querySelectorAll(".nav__title")].filter(node =>
+        node.getClientRects().length > 0
+        && node.textContent.trim() === spec.label
+        && !!node.closest("li.el-menu-item")?.classList.contains("is-active")).length,
+    });
+  }
+  if (panels.length !== 1) return { state: "panel_unverified", panels: panels.length };
+  if (panels[0].inputs !== 1 || panels[0].buttons !== 1) {
+    return { state: "panel_unverified", panels: 1, inputs: panels[0].inputs, buttons: panels[0].buttons };
+  }
+  return { state: "ok", panels: 1, active: panels[0].active };
+}
+
+// 在 iframe 内把输入框设为本次关键词（空词即清空）并点搜索按钮。
+// 复用同一个空间时必须重设输入，否则空词查询会读到上一次的结果。
+// 用原生 setter 触发框架的响应式更新。
+function portalSearch(spec) {
+  if (location.origin !== spec.origin) return { state: "origin_unverified" };
+  if (location.pathname !== spec.homePath) return { state: "route_unverified" };
+  let target = null;
+  let panels = 0;
+  for (const frame of document.querySelectorAll("iframe")) {
+    let view = null;
+    let doc = null;
+    try { view = frame.contentWindow.location; } catch { view = null; }
+    if (!view || view.origin !== spec.origin || !view.pathname.startsWith(spec.frameRoot)) continue;
+    try { doc = frame.contentDocument; } catch { doc = null; }
+    if (!doc) continue;
+    const card = doc.querySelector(".allServiceCard");
+    if (!card || !card.getClientRects().length) continue;
+    panels++;
+    const inputs = card.querySelectorAll('input[placeholder="' + spec.placeholder + '"]');
+    const buttons = card.querySelectorAll(".allServiceItem_input_button");
+    if (inputs.length !== 1 || buttons.length !== 1) return { state: "panel_unverified", panels, inputs: inputs.length, buttons: buttons.length };
+    target = { frame, input: inputs[0], button: buttons[0] };
+  }
+  if (!target || panels !== 1) return { state: "panel_unverified", panels };
+  const scope = target.input.ownerDocument.defaultView ?? target.frame.contentWindow;
+  const setter = Object.getOwnPropertyDescriptor(scope.HTMLInputElement.prototype, "value")?.set;
+  if (setter) setter.call(target.input, spec.keyword);
+  else target.input.value = spec.keyword;
+  for (const type of ["input", "change"]) {
+    target.input.dispatchEvent(new scope.Event(type, { bubbles: true }));
+  }
+  target.button.click();
+  const value = target.input.value;
+  if (value !== spec.keyword) return { state: "search_unverified", value_length: value.length };
+  return { state: "ok" };
+}
+
+// 只读取可见的应用名；输入框必须正是本次关键词（空词必须是空）。
+// 空结果必须同时出现真实的「未找到相关服务」标记。
+function portalResultsView(spec) {
+  if (location.origin !== spec.origin) return { state: "origin_unverified" };
+  if (location.pathname !== spec.homePath) return { state: "route_unverified" };
+  let doc = null;
+  let panels = 0;
+  for (const frame of document.querySelectorAll("iframe")) {
+    let view = null;
+    let candidate = null;
+    try { view = frame.contentWindow.location; } catch { view = null; }
+    if (!view || view.origin !== spec.origin || !view.pathname.startsWith(spec.frameRoot)) continue;
+    try { candidate = frame.contentDocument; } catch { candidate = null; }
+    if (!candidate) continue;
+    const card = candidate.querySelector(".allServiceCard");
+    if (!card || !card.getClientRects().length) continue;
+    panels++;
+    doc = candidate;
+  }
+  if (panels !== 1 || !doc) return { state: "panel_unverified", panels };
+  const active = [...doc.querySelectorAll(".nav__title")].filter(node =>
+    node.getClientRects().length > 0
+    && node.textContent.trim() === spec.label
+    && !!node.closest("li.el-menu-item")?.classList.contains("is-active")).length;
+  if (active !== 1) return { state: "panel_unverified", panels, active };
+  const card = doc.querySelector(".allServiceCard");
+  const input = card.querySelector('input[placeholder="' + spec.placeholder + '"]');
+  if (!input) return { state: "panel_unverified", panels, inputs: 0 };
+  const value = input.value;
+  // 空词查询读到旧关键词的结果属于不可核验，而不是「未过滤的一批」。
+  if (value !== spec.keyword) return { state: "keyword_unverified", value_length: value.length };
+  if ([...card.querySelectorAll('[class*="loading"]')].some(node => node.getClientRects().length)) return null;
+  const services = [...card.querySelectorAll(".favoriteapp-center .we-tooltip.item")]
+    .filter(node => node.getClientRects().length > 0)
+    .map(node => node.textContent.trim())
+    .filter(text => text.length > 0);
+  const emptyNode = [...doc.querySelectorAll(".city_list")].find(node => node.getClientRects().length > 0);
+  const markedEmpty = !!emptyNode && emptyNode.textContent.trim() === spec.emptyText;
+  if (!services.length) {
+    // 既没有条目也没有明确的空标记，说明还在加载或结构不可核验。
+    if (!markedEmpty) return { state: "empty_unverified", service_count: 0 };
+    return { state: "empty", services: [] };
+  }
+  if (markedEmpty) return { state: "list_ambiguous", service_count: services.length };
+  const truncated = services.length > spec.limit;
+  return { state: "ok", services: truncated ? services.slice(0, spec.limit) : services, truncated };
+}
+
+// 轮询到某个视图成立；期间出现登录页即判定需要登录。
+async function awaitPortalView(page, view, spec, timeout, ready) {
+  const deadline = Date.now() + timeout;
+  let last = null;
+  while (Date.now() < deadline) {
+    const current = await page.evaluate(view, spec).catch(() => null);
+    if (current) {
+      if (ready(current)) return current;
+      last = current;
+    }
+    if (await atLogin(page)) return { state: "login_required" };
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  return last ?? { state: "stale_unverified" };
+}
+
+// 连续两次读到相同结果才认为列表稳定。
+async function settlePortal(page, spec, timeout = 12000) {
+  const deadline = Date.now() + timeout;
+  let previous = null;
+  let last = null;
+  while (Date.now() < deadline) {
+    const view = await page.evaluate(portalResultsView, spec).catch(() => null);
+    if (view) {
+      last = view;
+      if (view.state === "ok" || view.state === "empty") {
+        const signature = JSON.stringify([view.state, view.services, view.truncated ?? false]);
+        if (signature === previous) return view;
+        previous = signature;
+      } else {
+        previous = null;
+      }
+    } else {
+      previous = null;
+    }
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  return last ?? { state: "stale_unverified" };
+}
+
+async function readPortal(page, keyword, timeout = 12000) {
+  const atAuth = async current => !current
+    || authHosts.includes(portalHost(current.origin))
+    || await atLogin(page);
+  let current = await page.evaluate(portalRoute).catch(() => null);
+  if (await atAuth(current)) return { state: "login_required" };
+  if (current.origin !== portalOrigin || current.path !== portalHomePath) {
+    // 回到独立的起始页，避免沿用上一次查询留下的页面状态。
+    await open(page, input.url);
+    current = await page.evaluate(portalRoute).catch(() => null);
+    if (await atAuth(current)) return { state: "login_required" };
+  }
+  const panelSpec = {
+    origin: portalOrigin, homePath: portalHomePath, frameRoot: portalFrameRoot,
+    placeholder: portalInputPlaceholder, label: portalEntryLabel,
+  };
+  const panelReady = view => view.state === "ok" && view.active === 1;
+  // 进入后应用中心常常已经就绪：直接读，只有缺 panel 或当前不是应用中心才点入口。
+  let panel = await page.evaluate(portalPanelView, panelSpec).catch(() => null);
+  if (!panel || !panelReady(panel)) {
+    const entry = await awaitPortalView(page, portalEntryView, {
+      origin: portalOrigin, homePath: portalHomePath,
+      framePath: portalFramePath, label: portalEntryLabel,
+    }, timeout, view => view.state === "ok");
+    if (entry.state !== "ok") return entry;
+    // Ego 的 text= 选择器实测可穿透同源 iframe。
+    await page.click(portalExactText(portalEntryLabel), { label: "打开门户应用中心" });
+    panel = await awaitPortalView(page, portalPanelView, panelSpec, timeout, panelReady);
+  }
+  if (panel.state !== "ok") return panel;
+  if (panel.active !== 1) return { state: "panel_unverified", panels: panel.panels, active: panel.active };
+
+  // 空词也必须重新提交，把输入框清空后再读当前可见的一批。
+  const searched = await page.evaluate(portalSearch, { ...panelSpec, keyword }).catch(() => null);
+  if (!searched || searched.state !== "ok") return searched ?? { state: "search_unverified" };
+
+  const view = await settlePortal(page, {
+    ...panelSpec, keyword, emptyText: portalEmptyText, limit: portalBatchLimit,
+  }, timeout);
+  if (view.state !== "ok" && view.state !== "empty") return { ...view, keyword };
+  const report = { state: view.state, keyword, services: view.services ?? [] };
+  if (view.truncated) report.truncated = true;
+  return report;
+}
+
+async function run() {
+  const lookup = await lookupTask(portalSpace, "portal_space_missing");
+  if (!lookup) return;
+  const { task, newSpace } = lookup;
+  try {
+    const tabs = await task.tabs();
+    // 只复用门户或统一认证的标签页，不动用户已有的其他页面。
+    const serviceTabs = tabs.filter(tab => {
+      try {
+        return [portalOrigin, ...authHosts.map(host => "https://" + host)].includes(new URL(tab.url).origin);
+      } catch {
+        return false;
+      }
+    });
+    const blank = tabs.length === 1 && tabs[0].url === "about:blank";
+    // 新建空间的唯一初始标签是 chrome:，只在页面数也恰为 1 时接受。
+    const fresh = newSpace && tabs.length === 1 && (await task.pages()).length === 1;
+    let target = serviceTabs.length === 1 ? serviceTabs[0] : null;
+    if (!target && !serviceTabs.length && (blank || fresh)) target = tabs[0];
+    if (!target) {
+      emit({ state: "portal_tab_ambiguous", space: task.spaceId });
+      return;
+    }
+    const page = target.label ? task.page(target.label) : await task.adopt(target.page);
+    if (!serviceTabs.length) await open(page, input.url);
+    const outcome = await readPortal(page, input.keyword ?? "");
+    if (outcome.state === "login_required") await task.handOff();
+    emit({ ...outcome, space: task.spaceId, new_space: newSpace });
+  } catch {
+    emit({ state: "browser_error", space: task.spaceId });
+  }
+}
+try { await run(); }
+catch { emit({ state: "browser_error", space: input.space }); }

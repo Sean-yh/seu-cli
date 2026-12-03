@@ -105,10 +105,12 @@ func newRoot() *cobra.Command {
 
 	addDoctor(root, &commands)
 	addServices(root, &commands)
+	addPortal(root, &commands)
 	addSpending(root, &commands)
 	addBalance(root, &commands)
 	addNetwork(root, &commands)
 	addRepair(root, &commands)
+	addCampusInfo(root, &commands)
 	return root
 }
 

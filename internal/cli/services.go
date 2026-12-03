@@ -23,7 +23,11 @@ type integration struct {
 var integrations = []integration{
 	{"校园卡", "https://i.seu.edu.cn/", []string{"seu-cli balance card", "seu-cli spending"}},
 	{"网络服务", "https://selfservice.seu.edu.cn/Self/", []string{"seu-cli balance network", "seu-cli network summary", "seu-cli network bills", "seu-cli network topups"}},
-	{"报修咨询服务", repairPortal, []string{"seu-cli repair schema", "seu-cli repair draft", "seu-cli repair open", "seu-cli repair prepare", "seu-cli repair history"}},
+	{"报修咨询服务", repairPortal, []string{"seu-cli repair schema", "seu-cli repair draft", "seu-cli repair open", "seu-cli repair prepare", "seu-cli repair history", "seu-cli repair detail"}},
+	{"信息门户应用中心", portalHomeURL, []string{"seu-cli portal apps"}},
+	{"待办中心", "https://todo.seu.edu.cn/h5/pages/my/TodoList", []string{"seu-cli portal tasks"}},
+	{"东大校历", "https://jwc.seu.edu.cn/xl/list.htm", []string{"seu-cli campus calendar"}},
+	{"校园接驳车", "https://yingxin.seu.edu.cn/27756/list.htm", []string{"seu-cli campus shuttle"}},
 }
 
 type workbenchApp struct {
