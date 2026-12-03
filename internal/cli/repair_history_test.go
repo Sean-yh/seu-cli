@@ -252,11 +252,34 @@ const input = { url: "https://jsjb.seu.edu.cn/h5/", status: "办理中" };
 const tabLabels = ["待受理", "办理中", "待评价", "已评价", "已取消"];
 const myPath = "/h5/pages/my/My";
 const recordPath = "/h5/pages/repair/repairRecord/RepairRecord";
+const listResourcePath = "/api/v1/workorder/woInfo/woInfos/my/page";
+const fixtureFilters = [["1", "0"], ["2", "0"], ["3", "0"], ["3", "1"], ["4", "0"]];
 const state = {};
-const reset = patch => Object.assign(state, {
-  origin: "https://jsjb.seu.edu.cn", path: recordPath, selected: "待受理",
-  requests: 3, loading: false, empty: false, stall: false, records: [],
-}, patch);
+const Date = { now: () => state.clock };
+function setTimeout(callback, wait) {
+  state.clock += wait;
+  while (state.pending[0]?.at <= state.clock) state.pending.shift().complete();
+  callback();
+}
+function defer(delay, complete) {
+  state.pending.push({ at: state.clock + delay, complete });
+  state.pending.sort((a, b) => a.at - b.at);
+}
+function listResource(label, startTime, responseEnd) {
+  const [status, evaluateStatus] = fixtureFilters[tabLabels.indexOf(label)];
+  return {
+    name: "https://jsjb.seu.edu.cn" + listResourcePath + "?pageNum=1&status=" + status + "&evaluateStatus=" + evaluateStatus,
+    initiatorType: "xmlhttprequest", responseStatus: 200, startTime, responseEnd,
+  };
+}
+const reset = patch => {
+  Object.assign(state, {
+    origin: "https://jsjb.seu.edu.cn", path: recordPath, selected: "待受理",
+    clock: 100, entries: [], pending: [], loading: false, empty: true,
+    records: [], nextRecords: [], initialRecords: [], mismatch: false, initialLoadedBeforeSwitch: false,
+  }, patch);
+  if (state.path === recordPath) state.entries.push(listResource(state.selected, 1, 35));
+};
 const recordBox = (codeText, rows) => {
   const labels = rows.map(([label, value]) => {
     const valueNode = { textContent: value };
@@ -276,9 +299,8 @@ define("location", () => ({
 }));
 define("performance", () => ({
   timeOrigin: 1,
-  getEntriesByType: () => Array.from({ length: state.requests }, (_, index) => ({
-    name: "https://jsjb.seu.edu.cn/h5/api/" + index, initiatorType: "xmlhttprequest", responseStatus: 200,
-  })),
+  now: () => state.clock,
+  getEntriesByType: () => state.entries.slice(),
 }));
 define("getComputedStyle", () => node => ({ fontWeight: node.weight }));
 define("document", () => ({
@@ -299,11 +321,32 @@ const page = {
   async click(selector) {
     clicks.push(selector);
     if (selector.startsWith("css=.u-tab-item")) {
-      if (state.stall) return;
-      state.selected = tabLabels[Number(selector.split("nth=")[1])];
-      state.requests += 1;
+      const previous = state.selected;
+      const wanted = tabLabels[Number(selector.split("nth=")[1])];
+      const started = state.clock + 1;
+      state.initialLoadedBeforeSwitch = state.entries.some(entry => entry.name.includes(listResourcePath));
+      state.selected = wanted;
+      state.records = [];
+      state.empty = true;
+      // An earlier filter or another page resource can finish after the click.
+      defer(50, () => state.entries.push(listResource(previous, started, state.clock)));
+      defer(100, () => state.entries.push({
+        ...listResource(wanted, started, state.clock), name: "https://jsjb.seu.edu.cn/api/notification",
+      }));
+      if (!state.mismatch) defer(700, () => {
+        state.entries.push(listResource(wanted, started, state.clock));
+        state.records = state.nextRecords;
+        state.empty = state.records.length === 0;
+      });
     } else if (selector.includes("我的诉求")) {
       state.path = recordPath;
+      const started = state.clock + 1;
+      const initial = state.selected;
+      defer(1000, () => {
+        state.entries.push(listResource(initial, started, state.clock));
+        state.records = state.initialRecords;
+        state.empty = state.records.length === 0;
+      });
     } else if (selector.includes("我的")) {
       state.path = myPath;
     }
@@ -321,13 +364,15 @@ async function scenarios() {
   const scenario = async (name, patch, wanted) => {
     reset(patch);
     clicks.length = 0;
-    const outcome = await readHistory(page, wanted, 500);
-    return { name, wanted, clicks: clicks.slice(), ...outcome };
+    const outcome = await readHistory(page, wanted, 1500);
+    return { name, wanted, clicks: clicks.slice(), initialLoadedBeforeSwitch: state.initialLoadedBeforeSwitch, ...outcome };
   };
   return [
-    await scenario("records", { path: "/h5/", records: oneRecord() }, "办理中"),
+    await scenario("records", { path: "/h5/", nextRecords: oneRecord() }, "办理中"),
+    await scenario("cold default", { path: "/h5/", initialRecords: oneRecord() }, "待受理"),
     await scenario("empty", { selected: "已评价", empty: true }, "待评价"),
-    await scenario("stale", { stall: true, records: oneRecord() }, "办理中"),
+    await scenario("stale", { mismatch: true, records: oneRecord(), empty: false }, "办理中"),
+    await scenario("wrong evaluation status", { mismatch: true, selected: "已评价" }, "待评价"),
     await scenario("loading", { loading: true }, "办理中"),
     await scenario("origin", { origin: "https://jsjb.example.com" }, "办理中"),
     await scenario("route", { path: "/login" }, "办理中"),
@@ -345,8 +390,9 @@ async function scenarios() {
 		Name, State, Status, Path string
 		Clicks                    []string
 		Records                   []repairHistoryRecord
+		InitialLoadedBeforeSwitch bool
 	}
-	if err := json.Unmarshal(output, &outcomes); err != nil || len(outcomes) != 7 {
+	if err := json.Unmarshal(output, &outcomes); err != nil || len(outcomes) != 9 {
 		t.Fatalf("browser script returned %q: %v", output, err)
 	}
 	byName := map[string]int{}
@@ -354,7 +400,7 @@ async function scenarios() {
 		byName[outcome.Name] = index
 	}
 	records := outcomes[byName["records"]]
-	if records.State != "ok" || records.Status != "办理中" || len(records.Records) != 1 ||
+	if records.State != "ok" || records.Status != "办理中" || !records.InitialLoadedBeforeSwitch || len(records.Records) != 1 ||
 		records.Records[0].Code != "JY000000000001" || records.Records[0].Fields["反馈日期"] != "2026/01/01 08:09:10" ||
 		records.Records[0].Fields["服务组"] != "测试服务组" || len(records.Records[0].Fields) != 2 {
 		t.Fatalf("records scenario: %+v", records)
@@ -367,9 +413,13 @@ async function scenarios() {
 			t.Fatalf("records scenario clicks %v missing %q", records.Clicks, want)
 		}
 	}
+	if got := outcomes[byName["cold default"]]; got.State != "ok" || len(got.Records) != 1 {
+		t.Fatalf("fresh default list: %+v", got)
+	}
 	for name, state := range map[string]string{
 		"empty": "empty", "stale": "stale_unverified", "loading": "stale_unverified",
-		"origin": "origin_unverified", "route": "route_unverified", "tab": "status_unverified",
+		"wrong evaluation status": "stale_unverified",
+		"origin":                  "origin_unverified", "route": "route_unverified", "tab": "status_unverified",
 	} {
 		if got := outcomes[byName[name]]; got.State != state || (name == "empty" && len(got.Records) != 0) {
 			t.Fatalf("%s scenario: %+v", name, got)

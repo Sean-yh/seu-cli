@@ -5,7 +5,17 @@ const historyAuthOrigin = "https://auth.seu.edu.cn";
 const historyHomePath = "/h5/";
 const historyMyPath = "/h5/pages/my/My";
 const historyRecordPath = "/h5/pages/repair/repairRecord/RepairRecord";
-const historyStatuses = ["待受理", "办理中", "待评价", "已评价", "已取消"];
+// 真实页面只读验证：列表请求的 ResourceTiming pathname 固定为该路径。
+const historyListPath = "/api/v1/workorder/woInfo/woInfos/my/page";
+// 列表首屏固定 pageNum=1；状态→查询条件映射来自真实页面。
+const historyStatusQuery = {
+  "待受理": { pageNum: "1", status: "1", evaluateStatus: "0" },
+  "办理中": { pageNum: "1", status: "2", evaluateStatus: "0" },
+  "待评价": { pageNum: "1", status: "3", evaluateStatus: "0" },
+  "已评价": { pageNum: "1", status: "3", evaluateStatus: "1" },
+  "已取消": { pageNum: "1", status: "4", evaluateStatus: "0" },
+};
+
 const exactText = label => "text=" + JSON.stringify(label);
 
 function historyRoute() {
@@ -26,18 +36,24 @@ function historyTabs(wanted) {
   };
 }
 
-function historyView({ origin, recordPath, wanted, baseline }) {
+// 只认：同源 + 该列表路径 + 该状态查询条件 + 成功 HTTP 的 resource timing。
+// 函数体自包含（Ego page.evaluate 不传闭包）。
+function historyView({ origin, recordPath, wanted, baseline, listPath, params }) {
   if (location.origin !== origin) return { state: "origin_unverified", path: location.pathname };
   if (location.pathname !== recordPath) return { state: "route_unverified", path: location.pathname };
-  const requestCount = performance.getEntriesByType("resource").filter(request =>
-    request.name.startsWith(origin + "/")
-    && ["xmlhttprequest", "fetch"].includes(request.initiatorType)
-    && request.responseStatus >= 200 && request.responseStatus < 300).length;
-  const load = { documentStarted: performance.timeOrigin, requestCount };
-  // 每次选择状态都会新增一条同源成功请求；没有新请求说明列表还是旧状态的数据。
-  if (baseline && (load.documentStarted !== baseline.documentStarted || requestCount <= baseline.requestCount)) {
-    return null;
-  }
+  const startedAt = baseline?.documentStarted === performance.timeOrigin ? baseline.startedAt : 0;
+  const entries = performance.getEntriesByType("resource").filter(request => {
+    if (request.startTime < startedAt || request.responseEnd <= 0) return false;
+    if (!["xmlhttprequest", "fetch"].includes(request.initiatorType)) return false;
+    if (!(request.responseStatus >= 200 && request.responseStatus < 300)) return false;
+    let url;
+    try { url = new URL(request.name); } catch { return false; }
+    if (url.origin !== origin || url.pathname !== listPath) return false;
+    return Object.entries(params).every(([key, value]) => url.searchParams.get(key) === value);
+  });
+  if (!entries.length) return null;
+  const completed = entries.at(-1);
+  const load = [performance.timeOrigin, entries.length, completed.startTime, completed.responseEnd];
   const tabs = [...document.querySelectorAll(".u-tab-item")];
   const selected = tabs.filter(tab => getComputedStyle(tab).fontWeight === "700");
   if (selected.length !== 1 || selected[0].textContent.trim() !== wanted) return null;
@@ -71,7 +87,8 @@ async function settleHistory(page, options, timeout = 12000) {
     const view = await page.evaluate(historyView, options).catch(() => null);
     if (view && view.state !== "ok") return view;
     if (view) {
-      const signature = JSON.stringify([view.empty, view.records]);
+      // 记录内容与列表请求时间点都连续两次一致才认为稳定。
+      const signature = JSON.stringify([view.empty, view.records, view.load]);
       if (signature === previous) return view;
       previous = signature;
     } else {
@@ -82,14 +99,9 @@ async function settleHistory(page, options, timeout = 12000) {
   return { state: "stale_unverified" };
 }
 
-function historyLoad(origin) {
-  return {
-    documentStarted: performance.timeOrigin,
-    requestCount: performance.getEntriesByType("resource").filter(request =>
-      request.name.startsWith(origin + "/")
-      && ["xmlhttprequest", "fetch"].includes(request.initiatorType)
-      && request.responseStatus >= 200 && request.responseStatus < 300).length,
-  };
+// 采集同文档时间门槛（自包含）：documentStarted + performance.now()。
+function historyGate() {
+  return { documentStarted: performance.timeOrigin, startedAt: performance.now() };
 }
 
 async function readHistory(page, wanted, timeout = 12000) {
@@ -98,6 +110,8 @@ async function readHistory(page, wanted, timeout = 12000) {
   let current = await route();
   if (await atAuth(current)) return { state: "login_required" };
   if (current.origin !== historyOrigin) return { state: "origin_unverified", path: current.path };
+  // 进入我的诉求前记录同文档时间门槛，避免同一 SPA 里更早的请求被误用。
+  let navGate = null;
   if (current.path !== historyRecordPath) {
     if (!current.path.startsWith("/h5/")) return { state: "route_unverified", path: current.path };
     if (current.path !== historyHomePath) {
@@ -111,7 +125,9 @@ async function readHistory(page, wanted, timeout = 12000) {
     await page.click(exactText("我的"), { label: "进入我的页面" });
     await page.waitForFunction(historyPathIs, historyMyPath, { timeout: 10000 }).catch(() => {});
     current = await route();
-    if (current.path === historyMyPath) {
+    if (current?.origin === historyOrigin && current.path === historyMyPath) {
+      navGate = await page.evaluate(historyGate).catch(() => null);
+      if (!navGate) return { state: "stale_unverified" };
       await page.click(exactText("我的诉求"), { label: "打开我的诉求" });
       await page.waitForFunction(historyPathIs, historyRecordPath, { timeout: 10000 }).catch(() => {});
       current = await route();
@@ -122,15 +138,26 @@ async function readHistory(page, wanted, timeout = 12000) {
     }
   }
   const tabs = await page.evaluate(historyTabs, wanted);
-  if (tabs.matches.length !== 1) return { state: "status_unverified", selected: tabs.selected };
-  let baseline = null;
-  if (tabs.selected[0] !== wanted) {
-    baseline = await page.evaluate(historyLoad, historyOrigin);
-    await page.click("css=.u-tab-item >> nth=" + tabs.matches[0], { label: "选择诉求状态" });
+  if (tabs.matches.length !== 1 || tabs.selected.length !== 1) {
+    return { state: "status_unverified", selected: tabs.selected };
   }
-  const view = await settleHistory(page, {
-    origin: historyOrigin, recordPath: historyRecordPath, wanted, baseline,
-  }, timeout);
+  const currentStatus = tabs.selected[0];
+  if (!Object.hasOwn(historyStatusQuery, wanted) || !Object.hasOwn(historyStatusQuery, currentStatus)) {
+    return { state: "status_unverified", selected: tabs.selected };
+  }
+  const viewOptions = (status, baseline) => ({
+    origin: historyOrigin, recordPath: historyRecordPath, wanted: status, baseline,
+    listPath: historyListPath, params: historyStatusQuery[status],
+  });
+  // 先等当前选中状态的首屏真实匹配并稳定（零条匹配请求不会通过）。
+  const first = await settleHistory(page, viewOptions(currentStatus, navGate), timeout);
+  if (first.state !== "ok") return first;
+  if (currentStatus === wanted) return { state: first.empty ? "empty" : "ok", status: wanted, records: first.records };
+  // 再采集 documentStarted 与 performance.now()，点目标状态，等目标请求。
+  const clickGate = await page.evaluate(historyGate).catch(() => null);
+  if (!clickGate) return { state: "stale_unverified" };
+  await page.click("css=.u-tab-item >> nth=" + tabs.matches[0], { label: "选择诉求状态" });
+  const view = await settleHistory(page, viewOptions(wanted, clickGate), timeout);
   if (view.state !== "ok") return view;
   return { state: view.empty ? "empty" : "ok", status: wanted, records: view.records };
 }
