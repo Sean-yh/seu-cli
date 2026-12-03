@@ -1,0 +1,196 @@
+
+const spaces = await listTaskSpaces();
+const existing = input.space
+  ? spaces.find(space => space.id === input.space)
+  : spaces.find(space => space.name === "东南大学报修");
+const result = (state, space, extra = {}) =>
+  console.log("SEU_CLI_RESULT " + JSON.stringify({ state, space, ...extra }));
+const repairPath = "/h5/pages/repair/addRepair/AddRepair";
+const conversationPath = "/h5/pages/conversation/Conversation";
+const campusOrigin = "https://jsjb.seu.edu.cn";
+const authOrigin = "https://auth.seu.edu.cn";
+const exactText = label => "text=" + JSON.stringify(label);
+
+async function repairPage() {
+  if (input.space && !existing) {
+    result("space_missing", input.space);
+    return;
+  }
+  if (existing && existing.name !== "东南大学报修") {
+    result("wrong_space", existing.id);
+    return;
+  }
+  if (existing?.ownership === "agentDelegatedToUser" && !input.resume) {
+    result("login_pending", existing.id);
+    return;
+  }
+
+  let task;
+  if (!existing) {
+    task = await taskSpace("东南大学报修");
+  } else if (existing.ownership === "agentDelegatedToUser") {
+    task = await takeOverTaskSpace(existing.id);
+  } else if (existing.ownership === "user") {
+    if (!input.resume) {
+      result("resume_required", existing.id);
+      return;
+    }
+    task = await claimTaskSpace(existing.id);
+  } else {
+    task = await taskSpace(existing.id);
+  }
+
+  const tabs = await task.tabs();
+  const serviceTabs = tabs.filter(tab => {
+    try {
+      return [campusOrigin, authOrigin].includes(new URL(tab.url).origin);
+    } catch {
+      return false;
+    }
+  });
+  const blank = tabs.length === 1 && tabs[0].url === "about:blank";
+  let target = serviceTabs.length === 1 ? serviceTabs[0] : null;
+  if (!target && !serviceTabs.length && blank) target = tabs[0];
+  if (!target) {
+    result("portal_tab_ambiguous", task.spaceId);
+    return;
+  }
+
+  const page = target.label ? task.page(target.label) : await task.adopt(target.page);
+  if (blank) await page.goto(input.url, { timeout: 15000 });
+
+  const view = () => page.evaluate(() => ({
+    origin: location.origin,
+    path: location.pathname,
+    subject: new URL(location.href).searchParams.get("subjectType"),
+    home: [...document.querySelectorAll(".tabTitle")].some(
+      element => element.textContent.trim() === "总务报修"),
+    limited: [...document.querySelectorAll(".uni-modal")].some(
+      element => element.textContent.includes("操作的太频繁") && element.getClientRects().length),
+  }));
+  let current = await view();
+  if (current.home && !current.limited && current.origin === campusOrigin) {
+    await page.click(exactText("总务报修"), { label: "进入总务报修服务" });
+    await page.waitForFunction(path => location.pathname === path || location.hostname === "auth.seu.edu.cn",
+      conversationPath, { timeout: 10000 });
+    current = await view();
+  }
+  if (current.path === conversationPath && current.subject === "zwc" && !current.limited) {
+    await page.click('css=.sendType > uni-view:text-is("工单报修")', { label: "打开工单报修表单" });
+    await page.waitForFunction(path => location.pathname === path || location.hostname === "auth.seu.edu.cn",
+      repairPath, { timeout: 10000 });
+    current = await view();
+  }
+  if (current.origin === authOrigin) {
+    await task.handOff();
+    result("login_required", task.spaceId);
+    return;
+  }
+  if (current.limited) {
+    result("rate_limited", task.spaceId);
+    return;
+  }
+  if (current.origin !== campusOrigin || current.path !== repairPath || current.subject !== "zwc") {
+    result("form_unverified", task.spaceId);
+    return;
+  }
+  await page.waitForSelector("css=textarea.uni-textarea-textarea", { state: "visible", timeout: 6000 });
+  if (!input.draft) {
+    result("form_ready", task.spaceId, { page: page.label });
+    return;
+  }
+  const fields = await prepare(page, input.draft);
+  result("prepared", task.spaceId, { page: page.label, fields, submitted: false });
+}
+
+async function findFieldControl(page, label, css) {
+  const indices = await page.evaluate(({label, css}) =>
+    [...document.querySelectorAll(css)].flatMap((control, index) => {
+      const name = control.closest(".uni-forms-item")?.querySelector(".uni-forms-item__label")?.textContent.trim();
+      return name === label || name === "*" + label ? [index] : [];
+    }), { label, css });
+  if (indices.length !== 1) throw new Error("field_missing");
+  return "css=" + css + " >> nth=" + indices[0];
+}
+
+function readFields(page) {
+  return page.evaluate(() => {
+    const all = [...document.querySelectorAll(".uni-forms-item")];
+    const row = label => all.find(element => {
+      const name = element.querySelector(".uni-forms-item__label")?.textContent.trim();
+      return name === label || name === "*" + label;
+    });
+    const value = label => row(label)?.querySelector(".uni-forms-item__content")?.textContent.trim();
+    const photo = row("拍照上传");
+    return {
+      campus: value("所属校区"),
+      category: value("服务分类"),
+      building: value("校区楼宇"),
+      room: row("设施地点")?.querySelector("input")?.value,
+      description: row("诉求描述")?.querySelector("textarea")?.value,
+      urgency: value("是否紧急"),
+      photo_required: Boolean(photo?.querySelector(".is-required")),
+      photo_count: [...(photo?.querySelectorAll(".imgItem") ?? [])].filter(
+        item => !item.matches(".upload") && !item.querySelector(".upload") && item.querySelector("uni-image,img")
+      ).length,
+    };
+  });
+}
+
+async function prepare(page, draft) {
+  let fields = await readFields(page);
+  if (!fields.photo_required || !fields.campus || !fields.category || !fields.building) {
+    throw new Error("unexpected_form_fields");
+  }
+  if (fields.campus !== draft.campus) {
+    await page.click(await findFieldControl(page, "所属校区", ".uni-select"), { label: "打开所属校区选项" });
+    await page.click(exactText(draft.campus), { label: "选择报修校区" });
+    fields = await readFields(page);
+  }
+  if (fields.campus !== draft.campus) throw new Error("campus_unverified");
+  if (fields.category !== draft.category) {
+    await page.click(await findFieldControl(page, "服务分类", "uni-view.forms-item"), { label: "打开服务分类" });
+    for (const level of draft.category.split(">")) {
+      await page.click(exactText(level), { label: "选择报修分类" });
+    }
+    fields = await readFields(page);
+  }
+  if (fields.category !== draft.category) throw new Error("category_unverified");
+  if (fields.building !== draft.building) {
+    const buildingDrawer = await page.evaluate(() => [...document.querySelectorAll(".uni-popup")]
+      .some(element => element.getClientRects().length && element.textContent.includes("选择校区楼宇")));
+    if (!buildingDrawer) {
+      await page.click(await findFieldControl(page, "校区楼宇", "uni-view.forms-item"), { label: "打开楼栋选择器" });
+    }
+    const search = "css=.uni-popup input.uni-input-input";
+    await page.waitForSelector(search, { state: "visible", timeout: 6000 });
+    await page.fill(search, draft.building);
+    const buildingMatches = building => [...document.querySelectorAll('[role="treeitem"] .ly-radio')]
+      .flatMap((radio, index) => radio.getClientRects().length && radio.closest('[role="treeitem"]')
+        ?.querySelector(".ly-tree-node__label")?.textContent.trim() === building ? [index] : []);
+    await page.waitForFunction(building => [...document.querySelectorAll(".ly-tree-node__label")]
+      .some(label => label.getClientRects().length && label.textContent.trim() === building),
+      draft.building, { timeout: 6000 });
+    const matches = await page.evaluate(buildingMatches, draft.building);
+    if (matches.length !== 1) throw new Error("building_ambiguous");
+    await page.click('css=[role="treeitem"] .ly-radio >> nth=' + matches[0], { label: "勾选报修楼栋" });
+    await page.click('css=.uni-popup uni-button:text-is("确定")', { label: "保存楼栋选择" });
+    fields = await readFields(page);
+  }
+  if (fields.building !== draft.building) throw new Error("building_unverified");
+  await page.fill(await findFieldControl(page, "设施地点", "input.uni-input-input"), draft.room);
+  await page.fill(await findFieldControl(page, "诉求描述", "textarea.uni-textarea-textarea"), draft.description);
+  fields = await readFields(page);
+  if (["campus", "category", "building", "room", "description"].some(key => fields[key] !== draft[key])) {
+    throw new Error("form_values_unverified");
+  }
+  return fields;
+}
+
+try {
+  await repairPage();
+} catch (error) {
+  const message = /^(field_missing|unexpected_form_fields|campus_unverified|category_unverified|building_ambiguous|building_unverified|form_values_unverified)$/
+    .test(error.message) ? error.message : error.name;
+  result("browser_error", existing?.id ?? input.space, { reason: message });
+}
