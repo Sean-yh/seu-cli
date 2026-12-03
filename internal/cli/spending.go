@@ -40,7 +40,28 @@ func addSpending(root *cobra.Command, commands *registry) {
 	cmd := &cobra.Command{Use: "spending", Short: "查询校园卡流水并统计消费", Args: cobra.NoArgs}
 	var session sessionFlags
 	days := 7
+	var from, to string
 	cmd.Flags().Var(decimalInt{&days}, "days", "查询最近 N 个自然日，包含今天，默认 7 天")
+	cmd.Flags().StringVar(&from, "from", "", "查询开始日期 YYYY-MM-DD，包含当天，须与 --to 同用，与 --days 互斥")
+	cmd.Flags().StringVar(&to, "to", "", "查询结束日期 YYYY-MM-DD，包含当天，须与 --from 同用，与 --days 互斥")
+	cmd.MarkFlagsRequiredTogether("from", "to")
+	cmd.MarkFlagsMutuallyExclusive("days", "from")
+	cmd.MarkFlagsMutuallyExclusive("days", "to")
+	cmd.PreRunE = func(cmd *cobra.Command, _ []string) error {
+		if !cmd.Flags().Changed("from") || !cmd.Flags().Changed("to") {
+			return nil
+		}
+		for _, date := range []struct{ flag, value string }{{"--from", from}, {"--to", to}} {
+			parsed, err := time.Parse(time.DateOnly, date.value)
+			if err != nil || parsed.Format(time.DateOnly) != date.value {
+				return fmt.Errorf("%s 必须是有效的 YYYY-MM-DD 日期。", date.flag)
+			}
+		}
+		if from > to {
+			return errors.New("--from 必须早于或等于 --to。")
+		}
+		return nil
+	}
 	session.bind(cmd, "校园卡流水查询")
 	commands.add(root, cmd, "browser_session", "read", func(cmd *cobra.Command, _ []string) (result, error) {
 		loc, err := time.LoadLocation(campusTimezone)
@@ -48,16 +69,19 @@ func addSpending(root *cobra.Command, commands *registry) {
 			return result{}, err
 		}
 		today := time.Now().In(loc)
-		ordinal := (time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, time.UTC).Unix()-
-			time.Date(1, time.January, 1, 0, 0, 0, 0, time.UTC).Unix())/86400 + 1
-		if days < 1 || int64(days) > ordinal {
-			return result{}, errors.New("--days 必须是有效的正整数天数。")
+		todayDate := today.Format(time.DateOnly)
+		start, end := from, to
+		if !cmd.Flags().Changed("from") {
+			ordinal := (time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, time.UTC).Unix()-
+				time.Date(1, time.January, 1, 0, 0, 0, 0, time.UTC).Unix())/86400 + 1
+			if days < 1 || int64(days) > ordinal {
+				return result{}, errors.New("--days 必须是有效的正整数天数。")
+			}
+			start, end = today.AddDate(0, 0, 1-days).Format(time.DateOnly), todayDate
 		}
 		input := session.input(cmd)
 		input["card_origin"] = cardOrigin
-		start := today.AddDate(0, 0, 1-days).Format(time.DateOnly)
-		end := today.Format(time.DateOnly)
-		input["start"], input["today"] = start, end
+		input["start"], input["end"], input["today"] = start, end, todayDate
 		input["yesterday"] = today.AddDate(0, 0, -1).Format(time.DateOnly)
 		reply, err := callBrowser(cmd.Context(), campusBrowser+readSpending, input, 120*time.Second)
 		if err != nil {

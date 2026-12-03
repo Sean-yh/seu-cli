@@ -45,10 +45,16 @@ func TestCommandSchema(t *testing.T) {
 		flag := object(parameter.(map[string]any))
 		flags[flag["name"].(string)] = flag
 	}
-	if len(flags) != 3 || flags["days"]["default"] != float64(7) ||
+	if len(flags) != 5 || flags["days"]["default"] != float64(7) ||
 		flags["days"]["type"] != "integer" || flags["space"]["default"] != nil ||
 		flags["resume"]["type"] != "boolean" {
 		t.Fatal(flags)
+	}
+	for _, name := range []string{"from", "to"} {
+		flag := flags[name]
+		if flag["type"] != "string" || flag["default"] != "" || flag["required"] != false {
+			t.Fatal(flags)
+		}
 	}
 
 	group := readResult(t, 0, "schema", "repair")

@@ -72,7 +72,7 @@ async function readBilling(page) {
       if (lastTimestamp && lastTimestamp < timestamp) return { state: "billing_order_unverified" };
       lastTimestamp = timestamp;
       if (date < input.start) olderThanStart = true;
-      if (date >= input.start && date <= input.today) records.push({ date, time, description, amount, payment });
+      if (date >= input.start && date <= input.end) records.push({ date, time, description, amount, payment });
     }
     if (olderThanStart || !view.next) return { state: "ok", records };
     options.pageNumber += 1;
