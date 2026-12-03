@@ -158,6 +158,7 @@ func addRepair(root *cobra.Command, commands *registry) {
 	addRepairForm(group, commands, prepare, "prepare_draft", &formFields)
 	open := &cobra.Command{Use: "open", Short: "在 Ego Lite 打开学校报修表单", Args: cobra.NoArgs}
 	addRepairForm(group, commands, open, "open_form", nil)
+	addRepairHistory(group, commands)
 }
 
 func addRepairForm(group *cobra.Command, commands *registry, form *cobra.Command, effect string, fields *repairFlags) {

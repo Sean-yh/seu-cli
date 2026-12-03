@@ -22,8 +22,8 @@ type integration struct {
 
 var integrations = []integration{
 	{"校园卡", "https://i.seu.edu.cn/", []string{"seu-cli balance card", "seu-cli spending"}},
-	{"网络服务", "https://selfservice.seu.edu.cn/Self/", []string{"seu-cli balance network"}},
-	{"报修咨询服务", repairPortal, []string{"seu-cli repair schema", "seu-cli repair draft", "seu-cli repair open", "seu-cli repair prepare"}},
+	{"网络服务", "https://selfservice.seu.edu.cn/Self/", []string{"seu-cli balance network", "seu-cli network summary", "seu-cli network bills", "seu-cli network topups"}},
+	{"报修咨询服务", repairPortal, []string{"seu-cli repair schema", "seu-cli repair draft", "seu-cli repair open", "seu-cli repair prepare", "seu-cli repair history"}},
 }
 
 type workbenchApp struct {
