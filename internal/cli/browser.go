@@ -60,6 +60,20 @@ type sessionFlags struct {
 func (s *sessionFlags) bind(cmd *cobra.Command, label string) {
 	cmd.Flags().Var(decimalInt{&s.space}, "space", "已有"+label+"任务空间的编号")
 	cmd.Flags().BoolVar(&s.resume, "resume", false, "在用户完成登录后继续此空间")
+	preRun := cmd.PreRunE
+	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
+		hasSpace := cmd.Flags().Changed("space")
+		if s.resume && !hasSpace {
+			return errors.New("--resume 需要通过 --space 指定已有任务空间编号。")
+		}
+		if hasSpace && s.space <= 0 {
+			return errors.New("--space 必须是正整数。")
+		}
+		if preRun != nil {
+			return preRun(cmd, args)
+		}
+		return nil
+	}
 }
 
 func (s sessionFlags) input(cmd *cobra.Command) object {
