@@ -27,6 +27,32 @@ npm install -g ./anbc_17-seu-cli-0.6.0.tgz
 
 同时下载校验文件后，可运行 `shasum -a 256 -c anbc_17-seu-cli-0.6.0.tgz.sha256` 核对安装包。
 
+### 给 Agent 的安装与使用 Prompt
+
+把下面整段复制给有终端权限的 Agent，将最后一行换成你要办的事。
+
+```text
+请在我的 Mac 上安装并使用 seu-cli（https://github.com/xiaoan17/seu-cli）。
+
+1. 确认当前终端在 macOS（Apple Silicon 或 Intel）上，且 Node.js 版本为 18 或更新。
+   复用已安装的 @anbc_17/seu-cli。需要安装时运行 npm install -g @anbc_17/seu-cli。
+   如果旧版全局包 seu-cli 占用了命令，按仓库 README 的安装说明迁移。
+2. 运行 seu-cli --version 和 seu-cli doctor。用 seu-cli list 查找服务，再用
+   seu-cli schema <命令路径> 确认参数、登录要求和操作影响。
+   查校园卡消费时，先看 seu-cli schema spending，再执行 seu-cli spending --days 7。
+3. 网页业务需要 Ego Lite 的 ego-browser。若 doctor 的 ego_browser.state 为 not_found，
+   检查 Ego Lite 是否已安装并完成首次启动。缺少时从 https://lite.ego.app/download 安装，
+   启动后重跑 doctor。读取数智东南实时工作台（seu-cli list --live）需要 macOS 辅助功能权限。
+   执行前在客户端打开「工作台 → 全部应用」并清空搜索框。
+4. 如果业务命令返回 login_required，让我在已打开的 Ego Lite 空间完成校园登录。
+   等我登录后，保留原命令和参数，加上 --space <JSON 返回的 space> --resume 继续。
+5. 汇报安装版本，并根据业务命令返回的 JSON 给出查询结论或具体阻塞状态。
+   如果我要求准备报修，先用 seu-cli repair draft 预览，再用 seu-cli repair prepare 填表。
+   填好后交给我在服务页面核对并提交。
+
+我的任务是查最近 7 天的校园卡消费，告诉我总额和消费金额最高的三个商户。
+```
+
 ## 快速开始
 
 ```bash
