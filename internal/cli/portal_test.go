@@ -233,6 +233,8 @@ const contentWindow = {
 const inputNode = {
   ownerDocument: { defaultView: contentWindow },
   dispatchEvent() { return true; },
+  setAttribute(name, value) { state.inputMarks[name] = value; },
+  getAttribute(name) { return state.inputMarks[name] ?? null; },
   get value() { return state.inputValue; },
   set value(value) { state.inputValue = value; },
 };
@@ -247,6 +249,22 @@ const buttonNode = {
       state.items = state.nextItems(keyword);
       state.emptyText = state.nextEmpty(keyword);
     });
+    // 门户首次加载后重新渲染应用中心：换一个新的空输入框，列表回到未搜索的样子。
+    if (state.remounts > 0) {
+      state.remounts--;
+      defer(state.remountDelay, () => {
+        state.pending.length = 0;
+        state.panel = false;
+        defer(300, () => {
+          state.panel = true;
+          state.loading = false;
+          state.inputValue = "";
+          state.inputMarks = {};
+          state.items = state.remountItems();
+          state.emptyText = null;
+        });
+      });
+    }
   },
 };
 const card = {
@@ -290,7 +308,8 @@ const reset = patch => {
     entry: 1, active: false, activeAfterClick: true,
     panel: false, panelOnLoad: false, panelOnClick: true, inputValue: "",
     items: ["默认应用一", "默认应用二"], emptyText: null, loading: false, stuckLoading: false, resetInput: false,
-    clock: 0, pending: [],
+    clock: 0, pending: [], inputMarks: {},
+    remounts: 0, remountDelay: 100, remountItems: () => [],
     nextItems: () => [], nextEmpty: () => null,
   }, patch);
   // 进入页面时应用中心可能已经就绪。
@@ -314,10 +333,10 @@ async function open(target, url) { await target.goto(url); }
 const schedule = () => ["本研课表", "全校课表查询", "我的课表", "研究生本研课表", "研究生课表"];
 const defaults = () => ["默认应用一", "默认应用二"];
 async function scenarios() {
-  const scenario = async (name, keyword, patch) => {
+  const scenario = async (name, keyword, patch, timeout = 1500) => {
     reset(patch);
     clicks.length = 0;
-    const outcome = await readPortal(page, keyword, 1500);
+    const outcome = await readPortal(page, keyword, timeout);
     return { name, keyword, clicks: clicks.slice(), ...outcome };
   };
   return [
@@ -329,6 +348,17 @@ async function scenarios() {
     await scenario("no marker", "不存在", {}),
     await scenario("truncated", "课表", { nextItems: () => Array.from({ length: 60 }, (_, index) => "应用" + index) }),
     await scenario("keyword reset", "课表", { resetInput: true }),
+    // 搜索提交后应用中心被重新渲染：关键词和搜索都丢了，必须重新提交。
+    await scenario("remount", "课表", { remounts: 1, nextItems: schedule, remountItems: defaults }),
+    // 空词时新输入框同样是空的，只有标记能说明眼前不是本次搜索的结果。
+    await scenario("remount unfiltered", "", {
+      panelOnLoad: true, active: true, remounts: 1, nextItems: defaults, remountItems: () => ["默认应用一"],
+    }),
+    // 搜索结果已经显示后才重新渲染，同样不能把旧列表当成结果。
+    await scenario("late remount", "课表", {
+      remounts: 1, remountDelay: 300, nextItems: schedule, remountItems: defaults,
+    }, 3000),
+    await scenario("remount forever", "课表", { remounts: 99, nextItems: schedule, remountItems: defaults }),
     await scenario("loading", "课表", { nextItems: schedule, stuckLoading: true }),
     await scenario("entry ambiguous", "课表", { entry: 2 }),
     await scenario("panel missing", "课表", { panelOnClick: false }),
@@ -352,7 +382,7 @@ async function scenarios() {
 		Truncated            bool
 		Clicks               []string
 	}
-	if err := json.Unmarshal(output, &outcomes); err != nil || len(outcomes) != 15 {
+	if err := json.Unmarshal(output, &outcomes); err != nil || len(outcomes) != 19 {
 		t.Fatalf("browser script returned %q: %v", output, err)
 	}
 	var raw []map[string]any
@@ -384,6 +414,23 @@ async function scenarios() {
 		!slices.Equal(unfiltered.Services, []string{"默认应用一", "默认应用二"}) ||
 		!slices.Equal(unfiltered.Clicks, []string{"search:"}) {
 		t.Fatalf("unfiltered scenario: %+v", unfiltered)
+	}
+	// 重新渲染后恰好再提交一次，读到的是本次搜索的结果而不是未搜索的默认列表。
+	for _, name := range []string{"remount", "late remount"} {
+		if got := outcomes[byName[name]]; got.State != "ok" || !slices.Equal(got.Services, scheduleNames()) ||
+			!slices.Equal(got.Clicks, []string{`text="应用中心"`, "search:课表", "search:课表"}) {
+			t.Fatalf("%s scenario: %+v", name, got)
+		}
+	}
+	if got := outcomes[byName["remount unfiltered"]]; got.State != "ok" ||
+		!slices.Equal(got.Services, []string{"默认应用一", "默认应用二"}) ||
+		!slices.Equal(got.Clicks, []string{"search:", "search:"}) {
+		t.Fatalf("remount unfiltered scenario: %+v", got)
+	}
+	// 一直在重新渲染时不能把任何一次中间列表当成结果。
+	if got := outcomes[byName["remount forever"]]; !slices.Contains([]string{"search_unverified", "panel_unverified"}, got.State) ||
+		len(got.Services) != 0 {
+		t.Fatalf("remount forever scenario: %+v", got)
 	}
 	if empty := outcomes[byName["empty"]]; empty.State != "empty" || len(empty.Services) != 0 || empty.Keyword != "不存在" {
 		t.Fatalf("empty scenario: %+v", empty)

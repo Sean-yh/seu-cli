@@ -97,6 +97,23 @@ async function settleTasks(page, options, timeout = 12000) {
   return { state: "stale_unverified" };
 }
 
+// 标签栏由页面脚本渲染，文档加载完成时可能还没出现：等到目标标签和选中标签
+// 各恰好一个再判定。多出来的标签不会随等待消失，直接交回调用方。
+// 返回 null 表示等待期间页面转到了登录。
+async function settleTabs(page, wanted, timeout) {
+  const deadline = Date.now() + timeout;
+  let tabs = { matches: [], selected: [] };
+  for (;;) {
+    tabs = await page.evaluate(tasksTabs, wanted).catch(() => null) ?? tabs;
+    const rendered = tabs.matches.length >= 1 && tabs.selected.length >= 1;
+    const excess = tabs.matches.length > 1 || tabs.selected.length > 1;
+    if (rendered || excess) return tabs;
+    if (await atLogin(page)) return null;
+    if (Date.now() >= deadline) return tabs;
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+}
+
 function shapeTasks(view, data) {
   return {
     state: "ok",
@@ -121,7 +138,8 @@ async function readTasks(page, view, timeout = 12000) {
       return { state: "route_unverified" };
     }
   }
-  const tabs = await page.evaluate(tasksTabs, wanted);
+  const tabs = await settleTabs(page, wanted, timeout);
+  if (!tabs) return { state: "login_required" };
   if (tabs.matches.length !== 1 || tabs.selected.length !== 1) {
     return { state: "tab_unverified", selected: tabs.selected };
   }

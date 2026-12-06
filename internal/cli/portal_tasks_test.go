@@ -252,7 +252,7 @@ const page = {
     return null;
   },
 };
-const result = await readTasks(page, VIEW);
+const result = await readTasks(page, VIEW, 800);
 console.log(JSON.stringify({ ...result, clicks: page.clicks, opened }));
 `
 	const list = `{ state: "ok", load: [1000, 1, 10, 20], empty: false,
@@ -306,6 +306,48 @@ console.log(JSON.stringify({ ...result, clicks: page.clicks, opened }));
 			}
 			if test.view == `"pending"` && reply["view"] != "pending" {
 				t.Fatalf("the reply must name the requested view: %v", reply)
+			}
+		})
+	}
+}
+
+// The tab bar is rendered by the page script after the document loads, so the
+// first look can find no tabs at all.
+func TestPortalTasksFlowWaitsForTabs(t *testing.T) {
+	const probe = `
+let looks = 0;
+const page = {
+  async evaluate(fn) {
+    if (fn === tasksRoute) return { origin: location.origin, path: location.pathname };
+    if (fn === tasksTabs) {
+      looks++;
+      if (looks === LOGIN_AT) atLoginReply = true;
+      return looks < READY_AT ? { matches: [], selected: [] } : { matches: [1], selected: ["我的待办"] };
+    }
+    if (fn === tasksView) return { state: "ok", load: [1000, 1, 10, 20], empty: true, records: [] };
+    return null;
+  },
+};
+const result = await readTasks(page, "pending", 2000);
+console.log(JSON.stringify({ ...result, looks }));
+`
+	for _, test := range []struct {
+		name    string
+		readyAt string
+		loginAt string
+		state   string
+		looks   float64
+	}{
+		{"tabs already rendered", "1", "0", "ok", 1},
+		{"tabs render late", "3", "0", "ok", 3},
+		{"login appears while waiting", "9", "2", "login_required", 2},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			scenario := strings.ReplaceAll(probe, "READY_AT", test.readyAt)
+			scenario = strings.ReplaceAll(scenario, "LOGIN_AT", test.loginAt)
+			reply := portalTasksScript(t, scenario)
+			if reply["state"] != test.state || reply["looks"] != test.looks {
+				t.Fatalf("want %q after %v looks, got %v", test.state, test.looks, reply)
 			}
 		})
 	}
