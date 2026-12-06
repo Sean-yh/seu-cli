@@ -24,15 +24,39 @@ async function lookupTask(name, missingState) {
   return { task, newSpace: !current };
 }
 
-async function atLogin(page) {
-  return await page.evaluate(hosts => hosts.includes(location.hostname)
-    || (location.hostname.endsWith(".seu.edu.cn") && !!document.querySelector('input[type="password"]')),
-  authHosts).catch(() => false);
+// 认证域名上已经出现输入框，或本校页面上出现密码框，才是等用户操作的登录页。
+// 统一认证会话仍有效时，子站的首次访问会自己走完「认证页 → 带 ticket 的落地页 → 目标页」，
+// 途中认证页没有任何输入框；这段路程记为 passing，不算需要登录。
+// 函数体自包含（Ego page.evaluate 不传闭包）。
+function signOnView(hosts) {
+  const onAuth = hosts.includes(location.hostname);
+  if (onAuth) return { login: true, passing: !document.querySelector("input") };
+  if (location.hostname.endsWith(".seu.edu.cn") && document.querySelector('input[type="password"]')) {
+    return { login: true, passing: false };
+  }
+  return { login: false, passing: new URLSearchParams(location.search).has("ticket") };
+}
+
+// 等单点登录的自动跳转走完再下结论：只有停在登录页不动才是真的需要登录。
+// 不在跳转途中时只读一次就返回。
+async function atLogin(page, timeout = 6000) {
+  const deadline = Date.now() + timeout;
+  let passing = false;
+  for (;;) {
+    const view = await page.evaluate(signOnView, authHosts).catch(() => null);
+    // 跳转途中文档会短暂读不到；从没见过跳转时读不到就按原样当作不在登录页。
+    if (view ? !view.passing : !passing) return !!view?.login;
+    passing = true;
+    if (Date.now() >= deadline) return !!view?.login;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
 }
 
 async function open(page, url) {
   // A normal single sign-on redirect can replace the current document.
   try { await page.goto(url, { timeout: 14000 }); } catch {}
+  // goto 可能在认证中转页上就返回：等跳转走完，调用方读到的才是最终落点。
+  await atLogin(page);
 }
 
 async function openCampusCard(task, portal) {
