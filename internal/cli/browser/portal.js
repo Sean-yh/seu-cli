@@ -10,6 +10,10 @@ const portalInputPlaceholder = "请输入服务名称";
 const portalEmptyText = "未找到相关服务";
 // 只读取当前可见的一批结果，不滚动、不翻页，也不代表全量应用。
 const portalBatchLimit = 50;
+// 提交搜索时给输入框打的标记：门户重新渲染应用中心会换掉输入框，标记随之消失。
+const portalSearchMark = "data-seu-cli-search";
+// 这两个状态说明本次搜索已被页面丢弃，需要重新提交。
+const portalSearchLost = ["search_unverified", "keyword_unverified"];
 
 const portalExactText = label => "text=" + JSON.stringify(label);
 
@@ -77,7 +81,8 @@ function portalPanelView(spec) {
 
 // 在 iframe 内把输入框设为本次关键词（空词即清空）并点搜索按钮。
 // 复用同一个空间时必须重设输入，否则空词查询会读到上一次的结果。
-// 用原生 setter 触发框架的响应式更新。
+// 用原生 setter 触发框架的响应式更新。输入框带上 spec.mark，读结果时据此确认
+// 眼前的输入框仍是提交搜索的那一个。
 function portalSearch(spec) {
   if (location.origin !== spec.origin) return { state: "origin_unverified" };
   if (location.pathname !== spec.homePath) return { state: "route_unverified" };
@@ -106,13 +111,14 @@ function portalSearch(spec) {
   for (const type of ["input", "change"]) {
     target.input.dispatchEvent(new scope.Event(type, { bubbles: true }));
   }
+  target.input.setAttribute(spec.mark, "1");
   target.button.click();
   const value = target.input.value;
   if (value !== spec.keyword) return { state: "search_unverified", value_length: value.length };
   return { state: "ok" };
 }
 
-// 只读取可见的应用名；输入框必须正是本次关键词（空词必须是空）。
+// 只读取可见的应用名；输入框必须是提交搜索的那一个，且正是本次关键词（空词必须是空）。
 // 空结果必须同时出现真实的「未找到相关服务」标记。
 function portalResultsView(spec) {
   if (location.origin !== spec.origin) return { state: "origin_unverified" };
@@ -140,6 +146,9 @@ function portalResultsView(spec) {
   const card = doc.querySelector(".allServiceCard");
   const input = card.querySelector('input[placeholder="' + spec.placeholder + '"]');
   if (!input) return { state: "panel_unverified", panels, inputs: 0 };
+  // 输入框被换掉说明应用中心重新渲染过，眼前的列表不是本次搜索的结果。
+  // 空词查询只能靠这个标记发现：新输入框同样是空的。
+  if (input.getAttribute(spec.mark) !== "1") return { state: "search_unverified" };
   const value = input.value;
   // 空词查询读到旧关键词的结果属于不可核验，而不是「未过滤的一批」。
   if (value !== spec.keyword) return { state: "keyword_unverified", value_length: value.length };
@@ -176,7 +185,7 @@ async function awaitPortalView(page, view, spec, timeout, ready) {
   return last ?? { state: "stale_unverified" };
 }
 
-// 连续两次读到相同结果才认为列表稳定。
+// 连续两次读到相同结果才认为列表稳定；搜索被页面丢弃时立即返回，由调用方重新提交。
 async function settlePortal(page, spec, timeout = 12000) {
   const deadline = Date.now() + timeout;
   let previous = null;
@@ -185,6 +194,7 @@ async function settlePortal(page, spec, timeout = 12000) {
     const view = await page.evaluate(portalResultsView, spec).catch(() => null);
     if (view) {
       last = view;
+      if (portalSearchLost.includes(view.state)) return view;
       if (view.state === "ok" || view.state === "empty") {
         const signature = JSON.stringify([view.state, view.services, view.truncated ?? false]);
         if (signature === previous) return view;
@@ -214,7 +224,7 @@ async function readPortal(page, keyword, timeout = 12000) {
   }
   const panelSpec = {
     origin: portalOrigin, homePath: portalHomePath, frameRoot: portalFrameRoot,
-    placeholder: portalInputPlaceholder, label: portalEntryLabel,
+    placeholder: portalInputPlaceholder, label: portalEntryLabel, mark: portalSearchMark,
   };
   const panelReady = view => view.state === "ok" && view.active === 1;
   // 进入后应用中心常常已经就绪：直接读，只有缺 panel 或当前不是应用中心才点入口。
@@ -233,12 +243,27 @@ async function readPortal(page, keyword, timeout = 12000) {
   if (panel.active !== 1) return { state: "panel_unverified", panels: panel.panels, active: panel.active };
 
   // 空词也必须重新提交，把输入框清空后再读当前可见的一批。
-  const searched = await page.evaluate(portalSearch, { ...panelSpec, keyword }).catch(() => null);
-  if (!searched || searched.state !== "ok") return searched ?? { state: "search_unverified" };
-
-  const view = await settlePortal(page, {
-    ...panelSpec, keyword, emptyText: portalEmptyText, limit: portalBatchLimit,
-  }, timeout);
+  // 门户首次加载后会把应用中心重新渲染一次，输入框和已提交的搜索随之丢失；
+  // 丢了就在同一个时限内重新提交，重复的只是同一次只读搜索。
+  const deadline = Date.now() + timeout;
+  let view;
+  for (;;) {
+    const searched = await page.evaluate(portalSearch, { ...panelSpec, keyword }).catch(() => null);
+    if (searched?.state === "ok") {
+      view = await settlePortal(page, {
+        ...panelSpec, keyword, emptyText: portalEmptyText, limit: portalBatchLimit,
+      }, deadline - Date.now());
+      if (!portalSearchLost.includes(view.state)) break;
+    } else if (searched?.state !== "panel_unverified") {
+      return searched ?? { state: "search_unverified" };
+    } else {
+      // 重新渲染的中途搜索框暂时不在。
+      view = searched;
+    }
+    await new Promise(resolve => setTimeout(resolve, 250));
+    // 时限用完就按最后一次看到的状态如实报告，不再提交。
+    if (Date.now() >= deadline) break;
+  }
   if (view.state !== "ok" && view.state !== "empty") return { ...view, keyword };
   const report = { state: view.state, keyword, services: view.services ?? [] };
   if (view.truncated) report.truncated = true;
