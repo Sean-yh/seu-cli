@@ -49,15 +49,18 @@ async function repairPage() {
     }
   });
   const blank = tabs.length === 1 && tabs[0].url === "about:blank";
+  // 新建空间的唯一初始标签是 chrome:，只在页面数也恰为 1 时接受。
+  const fresh = !existing && tabs.length === 1 && (await task.pages()).length === 1;
   let target = serviceTabs.length === 1 ? serviceTabs[0] : null;
-  if (!target && !serviceTabs.length && blank) target = tabs[0];
+  if (!target && !serviceTabs.length && (blank || fresh)) target = tabs[0];
   if (!target) {
     result("portal_tab_ambiguous", task.spaceId);
     return;
   }
 
   const page = target.label ? task.page(target.label) : await task.adopt(target.page);
-  if (blank) await page.goto(input.url, { timeout: 15000 });
+  // open 会等单点登录的自动跳转走完，之后读到的才是最终落点。
+  if (!serviceTabs.length) await open(page, input.url);
 
   const view = () => page.evaluate(() => ({
     origin: location.origin,
@@ -68,23 +71,33 @@ async function repairPage() {
     limited: [...document.querySelectorAll(".uni-modal")].some(
       element => element.textContent.includes("操作的太频繁") && element.getClientRects().length),
   }));
-  let current = await view();
-  if (current.home && !current.limited && current.origin === campusOrigin) {
-    await page.click(exactText("总务报修"), { label: "进入总务报修服务" });
-    await page.waitForFunction(path => location.pathname === path || location.hostname === "auth.seu.edu.cn",
-      conversationPath, { timeout: 10000 });
-    current = await view();
-  }
-  if (current.path === conversationPath && current.subject === "zwc" && !current.limited) {
-    await page.click('css=.sendType > uni-view:text-is("工单报修")', { label: "打开工单报修表单" });
-    await page.waitForFunction(path => location.pathname === path || location.hostname === "auth.seu.edu.cn",
-      repairPath, { timeout: 10000 });
-    current = await view();
-  }
+  // 从当前落点走到报修表单：首页 → 总务报修 → 工单报修。
+  const advance = async () => {
+    let current = await view();
+    if (current.home && !current.limited && current.origin === campusOrigin) {
+      await page.click(exactText("总务报修"), { label: "进入总务报修服务" });
+      await page.waitForFunction(path => location.pathname === path || location.hostname === "auth.seu.edu.cn",
+        conversationPath, { timeout: 10000 });
+      current = await view();
+    }
+    if (current.path === conversationPath && current.subject === "zwc" && !current.limited) {
+      await page.click('css=.sendType > uni-view:text-is("工单报修")', { label: "打开工单报修表单" });
+      await page.waitForFunction(path => location.pathname === path || location.hostname === "auth.seu.edu.cn",
+        repairPath, { timeout: 10000 });
+      current = await view();
+    }
+    return current;
+  };
+  let current = await advance();
   if (current.origin === authOrigin) {
-    await task.handOff();
-    result("login_required", task.spaceId);
-    return;
+    // 途中经过认证页不算数：停在登录页不动才交给用户。
+    if (await atLogin(page)) {
+      await task.handOff();
+      result("login_required", task.spaceId);
+      return;
+    }
+    // 单点登录自己走完了：从新的落点接着走。
+    current = await advance();
   }
   if (current.limited) {
     result("rate_limited", task.spaceId);
