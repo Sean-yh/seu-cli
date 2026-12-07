@@ -27,8 +27,8 @@ no_space 表示没有可复用的任务空间；它不新建空间、不接管�
 	})
 }
 
-// sessions 是可选的校园会话探针：只有调用方传了才查，查不到也不影响诊断是否完成。
-func doctor(ctx context.Context, findBrowser, findCampus func() (string, error), sessions ...func(context.Context) object) result {
+// session 是可选的校园会话探针：传 nil 就不查，查不到也不影响诊断是否完成。
+func doctor(ctx context.Context, findBrowser, findCampus func() (string, error), session func(context.Context) object) result {
 	browser := "discoverable"
 	if _, err := findBrowser(); err != nil {
 		browser = "not_found"
@@ -46,13 +46,13 @@ func doctor(ctx context.Context, findBrowser, findCampus func() (string, error),
 		"ego_browser": object{"state": browser},
 		"seu_campus":  object{"state": campus},
 	}
-	if len(sessions) > 0 {
+	if session != nil {
 		// 只读：不新建任务空间、不接管空间、不登录；浏览器不在就明说没查。
-		session := object{"state": "skipped", "reason": "ego_browser_not_found"}
+		report := object{"state": "skipped", "reason": "ego_browser_not_found"}
 		if browser == "discoverable" {
-			session = sessions[0](ctx)
+			report = session(ctx)
 		}
-		body["campus_session"] = session
+		body["campus_session"] = report
 	}
 	return result{body: body, code: code}
 }

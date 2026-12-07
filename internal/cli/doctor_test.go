@@ -120,6 +120,7 @@ printf 'invoked\n' > "$DOCTOR_TEST_BROWSER_MARKER"
 			report := doctor(context.Background(),
 				func() (string, error) { return exec.LookPath("ego-browser") },
 				func() (string, error) { return exec.LookPath("seu-campus") },
+				nil,
 			)
 			wantState := "ok"
 			if tc.wantCode != 0 {
