@@ -1,0 +1,69 @@
+{
+  "batch": "student",
+  "sources": [
+    {
+      "id": "xsc-career-notices",
+      "name": "学生处（就业指导中心）通知公告",
+      "category": "就业",
+      "site": "学生处",
+      "url": "https://xsc.seu.edu.cn/64952/list.htm",
+      "pages": 2,
+      "page_template": "https://xsc.seu.edu.cn/64952/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学生处就业指导中心对外通知：校园招聘会与参会单位、毕业生生源信息、选调生考察公示、校园招聘工作安排。学生处站内其余栏目（学工动态、政策条例、办事流程）不是通知列表，未登记。",
+      "tags": ["就业", "招聘会", "选调"]
+    },
+    {
+      "id": "youth-notices",
+      "name": "共青团东南大学委员会 公告通知",
+      "category": "学生",
+      "site": "团委",
+      "url": "https://youth.seu.edu.cn/4381/list.htm",
+      "evidence": "cli_read",
+      "note": "校团委对学生的公告通知：竞赛与获奖公示、团组织关系转接、学社衔接指引。站内「团学快讯」「青春风采」等栏目正文全部指向微信公众号外链，不属于 seu.edu.cn 域，未登记。",
+      "tags": ["团委", "团组织", "竞赛"]
+    },
+    {
+      "id": "hospital-notices",
+      "name": "校医院 通知公告",
+      "category": "后勤",
+      "site": "校医院",
+      "url": "https://hospital.seu.edu.cn/3927/list.htm",
+      "evidence": "cli_read",
+      "note": "校医院（东南大学医院）对外通知：寒暑假各医疗点值班安排、教职工健康体检、大病医疗互助、防控培训。栏目更新较慢，最近一条为 2025-11。",
+      "tags": ["校医院", "体检", "值班"]
+    },
+    {
+      "id": "hospital-student-insurance",
+      "name": "校医院 学生医保",
+      "category": "学生",
+      "site": "校医院",
+      "url": "https://hospital.seu.edu.cn/3914/list.htm",
+      "evidence": "cli_read",
+      "note": "大学生医疗保险专栏：南京大学生医保政策、零星报销须知与学期工作安排、异地就医须知、新生参保注意事项。",
+      "tags": ["医保", "报销", "新生"]
+    },
+    {
+      "id": "yingxin-undergrad-notices",
+      "name": "迎新网 本科生报到",
+      "category": "学生",
+      "site": "迎新网",
+      "url": "https://yingxin.seu.edu.cn/27744/list.htm",
+      "pages": 2,
+      "page_template": "https://yingxin.seu.edu.cn/27744/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "本科新生入学事务：新生资助政策简介、户口办理与户籍问答、军事技能训练管理规则、二次选拔报名、入学体检须知。",
+      "tags": ["迎新", "本科新生", "资助"]
+    },
+    {
+      "id": "yingxin-grad-notices",
+      "name": "迎新网 研究生报到",
+      "category": "研究生",
+      "site": "迎新网",
+      "url": "https://yingxin.seu.edu.cn/27745/list.htm",
+      "evidence": "cli_read",
+      "note": "研究生新生入学事务：报到须知与学院报到地点、绿色通道申办流程、致新生的一封信、户籍与医保办理。",
+      "tags": ["迎新", "研究生新生"]
+    }
+  ]
+}
