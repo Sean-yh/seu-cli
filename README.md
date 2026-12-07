@@ -85,6 +85,7 @@ seu-cli spending --days 7
 | 申请进度 | `seu-cli portal application '事项名称' --source '来源'` | 首批列表中唯一匹配的本人 InfoPlus 申请状态 |
 | 校历 | `seu-cli campus calendar` | 当前学年公开校历及附件，用 `--year` 指定学年 |
 | 接驳车 | `seu-cli campus shuttle` | 官方公告和实时班次入口 |
+| 公开通知与讲座 | `seu-cli notices digest --category 讲座` | 全校各部门与学院的公开通知、讲座预告，按分类汇总 |
 
 消费统计按上海时间计算自然日，默认包含当天及之前六天。指定起止日期时，`--from` 和 `--to` 须一起传入，统计包含起止两天。指定区间与 `--days` 择一使用。餐饮支出按商户名称识别。
 
@@ -108,6 +109,27 @@ seu-cli schema repair prepare
 
 `seu-cli repair open` 可打开报修表单。用 `seu-cli repair draft` 预览草稿，再用 `seu-cli repair prepare` 填写在线表单。核对信息和提交在服务页面完成。
 
+## 公开通知与讲座
+
+`notices` 读的是学校各部门的**公开**列表页，不需要校园登录，也不碰门户会话：教务、研究生院、学院、总务、保卫、图书馆等通知和讲座预告都在这里。
+
+```bash
+seu-cli notices sources                     # 已登记的通知源和分类
+seu-cli notices fetch --category 讲座        # 实时抓取，不写本地状态
+seu-cli notices digest --days 7             # 按分类和来源汇总本周通知
+seu-cli notices sync                        # 抓取并更新本地状态，报告新增条目
+seu-cli notices list --days 30              # 读本地已同步的通知，不联网
+```
+
+- 分类词表固定为：讲座、教务、研究生、学生、就业、图书、后勤、保卫、财务、国际、学院、学校、其他。
+- `--source` 可重复或用逗号分隔；`--category`、`--keyword`、`--since`、`--days`、`--limit` 可组合。`--since` 与 `--days` 只能用其中一个，日期按上海时间计算。
+- `fetch`、`sync`、`digest` 会联网；`list` 和 `digest --stored` 只读本地状态。`sync` 只写本机状态文件，不提交任何业务表单。
+- 状态文件默认在 `~/.seu-cli/notices.json`，目录与文件都只对本人可读，可用 `--state-dir` 或环境变量 `SEU_CLI_STATE_DIR` 改位置。通知里可能带学号、金额等信息，默认不外发。
+- `digest` 默认看最近 7 天（含当天）；看本周讲座用 `seu-cli notices digest --category 讲座`。
+- 结果里的 `sources` 给出每个源本次的状态：`ok`、`http_error`、`network_error`、`timeout`、`parse_empty`、`bad_source`。`parse_empty` 表示页面结构变了或内容由脚本渲染，**不是**「今天没有通知」；`state` 为 `partial` 时部分源失败，`errors` 列出失败源。
+- 通知源登记在包内的 `internal/notice/sources/*.json`。想在本机加源而不重新编译，把自己的 JSON 放到一个目录，用 `--sources-dir <目录>` 读取；格式与内置文件一致。
+- 只登记实测能抓到的公开页面。抓取频率保持克制，不绕验证码，不抓需要登录的内容。
+
 ## Agent 调用
 
 ```bash
@@ -116,6 +138,7 @@ seu-cli schema spending
 seu-cli list 校园卡
 seu-cli catalog --area academic
 seu-cli catalog 研修间
+seu-cli schema notices fetch
 ```
 
 - `schema` 提供参数、登录要求和操作影响。用具体命令路径可查看完整参数。
