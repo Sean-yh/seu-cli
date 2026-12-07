@@ -1,0 +1,100 @@
+{
+  "batch": "library",
+  "sources": [
+    {
+      "id": "lib-activity-lectures",
+      "name": "图书馆 活动讲座",
+      "category": "讲座",
+      "site": "图书馆",
+      "url": "https://lib.seu.edu.cn/list.php?fid=662",
+      "pages": 2,
+      "page_template": "https://lib.seu.edu.cn/list.php?fid=662&page={n}",
+      "href_pattern": "bencandy\\.php\\?fid=662&id=\\d+",
+      "evidence": "cli_read",
+      "note": "图书馆面向全校师生的讲座预告与培训通知（资源检索、文献管理、AIGC 写作、专利申请等），是本批次讲座类主力栏目。条目为 PHP 站 bencandy.php 详情页，需 href_pattern 收窄。",
+      "tags": ["讲座", "培训", "信息素养"]
+    },
+    {
+      "id": "lib-reading-club",
+      "name": "图书馆 读书会",
+      "category": "讲座",
+      "site": "图书馆",
+      "url": "https://lib.seu.edu.cn/list.php?fid=142",
+      "href_pattern": "bencandy\\.php\\?fid=142&id=\\d+",
+      "evidence": "cli_read",
+      "note": "图书馆读书会活动预告，标题形如【2026-10-30&2026-10-31】这一夜，我们谈“旅行”，日期取到的是活动日期而非发布日期。",
+      "tags": ["讲座", "读书会", "活动"]
+    },
+    {
+      "id": "lib-news",
+      "name": "图书馆 新闻资讯",
+      "category": "图书",
+      "site": "图书馆",
+      "url": "https://lib.seu.edu.cn/list.php?fid=263",
+      "pages": 2,
+      "page_template": "https://lib.seu.edu.cn/list.php?fid=263&page={n}",
+      "href_pattern": "bencandy\\.php\\?fid=263&id=\\d+",
+      "evidence": "cli_read",
+      "note": "图书馆动态信息下的新闻资讯，涵盖月度活动安排、图书集市、学科服务宣传日、馆员大赛等，含带「公告」标签的条目。",
+      "tags": ["新闻", "公告", "活动"]
+    },
+    {
+      "id": "lib-resource-updates",
+      "name": "图书馆 资源动态",
+      "category": "图书",
+      "site": "图书馆",
+      "url": "https://lib.seu.edu.cn/list.php?fid=264",
+      "pages": 2,
+      "page_template": "https://lib.seu.edu.cn/list.php?fid=264&page={n}",
+      "href_pattern": "bencandy\\.php\\?fid=264&id=\\d+",
+      "evidence": "cli_read",
+      "note": "数据库开通试用、正式开通、试用期限等资源动态通知，是学术资源可用性变化的主要来源。",
+      "tags": ["数据库", "试用", "学术资源"]
+    },
+    {
+      "id": "lib-academic-bulletin",
+      "name": "图书馆 学术快报",
+      "category": "图书",
+      "site": "图书馆",
+      "url": "https://lib.seu.edu.cn/list.php?fid=686",
+      "href_pattern": "^/xskb/\\d{4}-\\d+\\.pdf$",
+      "evidence": "cli_read",
+      "note": "图书馆情报研究团队按期发布的学术快报（学科论文分析、原版图书推荐等），单页汇总 2021 年至今全部期次，条目链接为 lib.seu.edu.cn:8080 上的 PDF。",
+      "tags": ["学术资源", "情报研究", "快报"]
+    },
+    {
+      "id": "archives-notices",
+      "name": "档案馆 通知公告",
+      "category": "图书",
+      "site": "档案馆",
+      "url": "https://archives.seu.edu.cn/22049/list.htm",
+      "pages": 2,
+      "page_template": "https://archives.seu.edu.cn/22049/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "档案馆与校史研究室的对外通知：暑期工作安排、毕业生成绩与双证翻译、档案领取转递、史料征集与采购招标公告。更新频率低。",
+      "tags": ["档案", "通知", "校史"]
+    },
+    {
+      "id": "archives-news",
+      "name": "档案馆 工作动态",
+      "category": "图书",
+      "site": "档案馆",
+      "url": "https://archives.seu.edu.cn/22048/list.htm",
+      "pages": 2,
+      "page_template": "https://archives.seu.edu.cn/22048/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "档案馆工作动态与支部活动报道，含史料捐赠、档案员归档培训、档案文献遗产入选等消息。",
+      "tags": ["档案", "动态", "校史"]
+    },
+    {
+      "id": "jwc-master-lectures",
+      "name": "教务处 “六朝松”大师讲堂",
+      "category": "讲座",
+      "site": "教务处",
+      "url": "https://jwc.seu.edu.cn/lcsdjt/list.htm",
+      "evidence": "cli_read",
+      "note": "面向全校的“大师讲堂”系列学术讲座通知，由教务处主办、院士与知名学者主讲，标题统一带【“六朝松”大师讲堂】前缀。",
+      "tags": ["讲座", "院士", "学术论坛"]
+    }
+  ]
+}
