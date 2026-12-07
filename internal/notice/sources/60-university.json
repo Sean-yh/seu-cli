@@ -1,0 +1,371 @@
+{
+  "batch": "university",
+  "sources": [
+    {
+      "id": "seu-news-headline",
+      "name": "新闻网 东大要闻",
+      "category": "学校",
+      "site": "东大新闻网",
+      "url": "https://news.seu.edu.cn/5486/list.htm",
+      "evidence": "cli_read",
+      "note": "学校层面要闻与公告。列表卡片把日期拆成「日」「年.月」两块且无 title 属性，标题会带上导语摘要；本栏目只取得到部分条目。",
+      "tags": [
+        "要闻",
+        "学校层面"
+      ]
+    },
+    {
+      "id": "opc-notices",
+      "name": "党委办公室 通知公告",
+      "category": "学校",
+      "site": "党委办公室",
+      "url": "https://opc.seu.edu.cn/2747/list.htm",
+      "pages": 2,
+      "page_template": "https://opc.seu.edu.cn/2747/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "党委办公室对外通知、议事协调机构调整与党委文件。",
+      "tags": [
+        "党委",
+        "公文"
+      ]
+    },
+    {
+      "id": "jw-notices",
+      "name": "纪委办公室 通知公告",
+      "category": "学校",
+      "site": "纪委办公室（监察处）",
+      "url": "https://jw.seu.edu.cn/2507/list.htm",
+      "pages": 2,
+      "page_template": "https://jw.seu.edu.cn/2507/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "纪检监察通知、廉洁过节提醒与值班安排。",
+      "tags": [
+        "纪委",
+        "廉政"
+      ]
+    },
+    {
+      "id": "xcb-notices",
+      "name": "党委宣传部 通知公告",
+      "category": "学校",
+      "site": "党委宣传部",
+      "url": "https://xcb.seu.edu.cn/tzgg/list.htm",
+      "pages": 2,
+      "page_template": "https://xcb.seu.edu.cn/tzgg/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "党委宣传部通知、理论学习中心组计划、师生理论学习指南与英文网站维护要求。",
+      "tags": [
+        "宣传",
+        "理论学习"
+      ]
+    },
+    {
+      "id": "jsgzb-notices",
+      "name": "党委教师工作部 通知公告",
+      "category": "学校",
+      "site": "党委教师工作部（教师教学发展中心）",
+      "url": "https://jsgzb.seu.edu.cn/tzgg_24240/list.htm",
+      "pages": 2,
+      "page_template": "https://jsgzb.seu.edu.cn/tzgg_24240/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "教师工作部通知、访问学者接收公示与教学创新大赛遴选。",
+      "tags": [
+        "教师",
+        "公示"
+      ]
+    },
+    {
+      "id": "academic-notices",
+      "name": "学术委员会 通知公告",
+      "category": "学校",
+      "site": "学术委员会秘书处",
+      "url": "https://academic.seu.edu.cn/63822/list.htm",
+      "evidence": "cli_read",
+      "note": "学术委员会章程、委员届中调整、工作报告提交与科技伦理审查流程通知；栏目只有一页。",
+      "tags": [
+        "学术委员会",
+        "科技伦理"
+      ]
+    },
+    {
+      "id": "cwc-finance-info",
+      "name": "财务处 财务信息公开",
+      "category": "财务",
+      "site": "财务处",
+      "url": "https://cwc.seu.edu.cn/20369/list.htm",
+      "evidence": "cli_read",
+      "note": "年度决算公开与收费公示表；栏目条目很少，只有 1 页。",
+      "tags": [
+        "决算",
+        "收费公示"
+      ]
+    },
+    {
+      "id": "cwc-finance-rules",
+      "name": "财务处 校财经制度",
+      "category": "财务",
+      "site": "财务处",
+      "url": "https://cwc.seu.edu.cn/20418/list.htm",
+      "pages": 2,
+      "page_template": "https://cwc.seu.edu.cn/20418/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学校财经制度与报销手续类通知（校发字号）。页面日期是批量上传日期，不是发文日期，以标题里的字号为准。",
+      "tags": [
+        "报销",
+        "制度"
+      ]
+    },
+    {
+      "id": "xxgk-fee-standards",
+      "name": "信息公开网 收费项目与收费标准",
+      "category": "财务",
+      "site": "信息公开网",
+      "url": "https://xxgk.seu.edu.cn/sfxmwsfyjwsfbzjtsfs/list.htm",
+      "evidence": "cli_read",
+      "note": "按年度公开的东南大学收费公示表与收费依据、投诉方式；栏目只有 1 页。",
+      "tags": [
+        "收费公示",
+        "信息公开"
+      ]
+    },
+    {
+      "id": "oic-abroad-affairs",
+      "name": "国际合作处 出国（境）事务",
+      "category": "国际",
+      "site": "国际合作处（港澳台办公室）",
+      "url": "https://oic.seu.edu.cn/cgwjwsw/list.htm",
+      "pages": 2,
+      "page_template": "https://oic.seu.edu.cn/cgwjwsw/list{n}.htm",
+      "href_pattern": "^/20\\d{2}/\\d{4}/c68842a\\d+/page\\.htm$",
+      "evidence": "cli_read",
+      "note": "因公出国（境）管理通知、签证材料清单、报销与纪律提醒。href_pattern 用来排除页脚「东大国际公众号」二维码页。",
+      "tags": [
+        "出国境",
+        "签证"
+      ]
+    },
+    {
+      "id": "oic-overseas-projects",
+      "name": "国际合作处 境外项目申报",
+      "category": "国际",
+      "site": "国际合作处（港澳台办公室）",
+      "url": "https://oic.seu.edu.cn/12439/list.htm",
+      "pages": 2,
+      "page_template": "https://oic.seu.edu.cn/12439/list{n}.htm",
+      "href_pattern": "^/20\\d{2}/\\d{4}/c12439a\\d+/page\\.htm$",
+      "evidence": "cli_read",
+      "note": "与世界一流大学合作交流专项资助的申报通知与资助名单公示，以及海外高校双硕士/交流项目申报。href_pattern 用来排除页脚「东大国际公众号」二维码页。",
+      "tags": [
+        "交换生",
+        "留学",
+        "申报"
+      ]
+    },
+    {
+      "id": "cis-notices",
+      "name": "海外教育学院 通知公告",
+      "category": "国际",
+      "site": "海外教育学院",
+      "url": "https://cis.seu.edu.cn/47023/list.htm",
+      "pages": 2,
+      "page_template": "https://cis.seu.edu.cn/47023/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "国际学生毕业与学位审核、奖学金申请、招聘公告等通知。",
+      "tags": [
+        "国际学生",
+        "奖学金"
+      ]
+    },
+    {
+      "id": "cis-notice-zone",
+      "name": "海外教育学院 通知专区",
+      "category": "国际",
+      "site": "海外教育学院",
+      "url": "https://cis.seu.edu.cn/54357/list.htm",
+      "evidence": "cli_read",
+      "note": "国际学生收费管理办法、宿舍搬迁、退学决定送达等日常管理通知；栏目只有 1 页。",
+      "tags": [
+        "国际学生",
+        "住宿"
+      ]
+    },
+    {
+      "id": "yingxin-undergrad",
+      "name": "迎新网 本科生报到",
+      "category": "学生",
+      "site": "迎新网",
+      "url": "https://yingxin.seu.edu.cn/27744/list.htm",
+      "pages": 2,
+      "page_template": "https://yingxin.seu.edu.cn/27744/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "本科新生报到须知、二次选拔、资助政策、户口与军训安排。",
+      "tags": [
+        "迎新",
+        "本科新生"
+      ]
+    },
+    {
+      "id": "yingxin-grad",
+      "name": "迎新网 研究生报到",
+      "category": "研究生",
+      "site": "迎新网",
+      "url": "https://yingxin.seu.edu.cn/27745/list.htm",
+      "evidence": "cli_read",
+      "note": "研究生新生报到须知、报到地点、绿色通道与入学指引；栏目只有 1 页。",
+      "tags": [
+        "迎新",
+        "研究生新生"
+      ]
+    },
+    {
+      "id": "sbc-notices",
+      "name": "实验室与设备管理处 通知公告",
+      "category": "其他",
+      "site": "实验室与设备管理处",
+      "url": "https://sbc.seu.edu.cn/5554/list.htm",
+      "pages": 2,
+      "page_template": "https://sbc.seu.edu.cn/5554/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "实验室建设、虚拟仿真实验教学项目申报与实验室工作表彰等校实设字号通知。",
+      "tags": [
+        "实验室",
+        "设备"
+      ]
+    },
+    {
+      "id": "sbc-publicity",
+      "name": "实验室与设备管理处 信息公示",
+      "category": "其他",
+      "site": "实验室与设备管理处",
+      "url": "https://sbc.seu.edu.cn/5601/list.htm",
+      "pages": 2,
+      "page_template": "https://sbc.seu.edu.cn/5601/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "待调剂陈旧大型仪器设备的联系人与联系方式公示，仪器开放共享相关公示。",
+      "tags": [
+        "大型仪器",
+        "公示"
+      ]
+    },
+    {
+      "id": "sbc-lab-safety",
+      "name": "实验室与设备管理处 实验室安全与环保管理",
+      "category": "其他",
+      "site": "实验室与设备管理处",
+      "url": "https://sbc.seu.edu.cn/5584/list.htm",
+      "pages": 2,
+      "page_template": "https://sbc.seu.edu.cn/5584/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "实验室加热设备、危险化学品等安全管理办法与实验室技术安全委员会调整通知。",
+      "tags": [
+        "实验室安全",
+        "危化品"
+      ]
+    },
+    {
+      "id": "zcc-notices",
+      "name": "资产管理处 通知公告",
+      "category": "其他",
+      "site": "资产管理处",
+      "url": "https://zcc.seu.edu.cn/22723/list.htm",
+      "pages": 2,
+      "page_template": "https://zcc.seu.edu.cn/22723/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "房屋与商业网点招标意向公告、资产经营公司招聘等国资管理通知。",
+      "tags": [
+        "招标",
+        "国有资产"
+      ]
+    },
+    {
+      "id": "zcc-publicity",
+      "name": "资产管理处 公示栏",
+      "category": "其他",
+      "site": "资产管理处",
+      "url": "https://zcc.seu.edu.cn/23495/list.htm",
+      "pages": 2,
+      "page_template": "https://zcc.seu.edu.cn/23495/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "科技成果赋权与转化方案公示。",
+      "tags": [
+        "成果转化",
+        "公示"
+      ]
+    },
+    {
+      "id": "jbjsc-notices",
+      "name": "基本建设处 通知公告",
+      "category": "其他",
+      "site": "基本建设处",
+      "url": "https://jbjsc.seu.edu.cn/44716/list.htm",
+      "pages": 2,
+      "page_template": "https://jbjsc.seu.edu.cn/44716/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "基建项目遴选邀请函、公建单位公示与施工封路通知。",
+      "tags": [
+        "基建",
+        "招标"
+      ]
+    },
+    {
+      "id": "ddgh-notices",
+      "name": "工会 通知公告",
+      "category": "其他",
+      "site": "工会",
+      "url": "https://ddgh.seu.edu.cn/3188/list.htm",
+      "pages": 2,
+      "page_template": "https://ddgh.seu.edu.cn/3188/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "工会委员会批复、送温暖与健步走活动通知、教代会提案征集与各类公示。",
+      "tags": [
+        "工会",
+        "教代会"
+      ]
+    },
+    {
+      "id": "fzwyh-news",
+      "name": "校友服务与基金事务处 新闻动态",
+      "category": "其他",
+      "site": "校友服务与基金事务处（校友总会、教育基金会）",
+      "url": "https://fzwyh.seu.edu.cn/12368/list.htm",
+      "pages": 2,
+      "page_template": "https://fzwyh.seu.edu.cn/12368/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "校友总会与教育基金会动态、校友经济联盟大会、校友活动报道。该站没有通知公告栏目，偶有节气推送混入。",
+      "tags": [
+        "校友",
+        "基金会"
+      ]
+    },
+    {
+      "id": "academic-activities",
+      "name": "学术委员会 学术活动",
+      "category": "讲座",
+      "site": "学术委员会秘书处",
+      "url": "https://academic.seu.edu.cn/63818/list.htm",
+      "pages": 2,
+      "page_template": "https://academic.seu.edu.cn/63818/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "全校学术报告与讲座预告，中英文题目混排。",
+      "tags": [
+        "讲座",
+        "学术报告"
+      ]
+    },
+    {
+      "id": "jwc-master-forum",
+      "name": "“六朝松”大师讲堂",
+      "category": "讲座",
+      "site": "教务处",
+      "url": "https://jwc.seu.edu.cn/lcsdjt/list.htm",
+      "pages": 2,
+      "page_template": "https://jwc.seu.edu.cn/lcsdjt/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学校层面「六朝松」大师讲堂系列讲座预告，标题统一带【“六朝松”大师讲堂】前缀。",
+      "tags": [
+        "讲座",
+        "大师讲堂"
+      ]
+    }
+  ]
+}
