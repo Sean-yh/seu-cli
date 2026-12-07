@@ -29,6 +29,28 @@ const loading = { host: "auth.seu.edu.cn", path: "/dist/", readyState: "loading"
 const landing = { host: "todo.seu.edu.cn", path: "/h5/pages/login/LoginSso", search: "?ticket=ST-test" };
 const target = { host: "todo.seu.edu.cn", path: "/h5/pages/my/TodoList" };
 const unreadable = null;
+function inputsOf(specs) {
+  return (specs ?? []).map(item => {
+    const spec = typeof item === "string" ? { type: item } : item;
+    return { type: spec.type, getClientRects: () => (spec.type === "hidden" || spec.hidden ? [] : [1]) };
+  });
+}
+// 一个合成文档：顶层输入框加内嵌 iframe。iframe 可以是同源（读得到）、
+// 跨源（contentDocument 为 null）或一读就抛错，三种都不能让判定崩掉。
+function docOf(step) {
+  const inputs = inputsOf(step.inputs);
+  const frames = (step.frames ?? []).map(frame => {
+    if (frame.throws) return { get contentDocument() { throw new Error("blocked a frame from a different origin"); } };
+    if (frame.crossOrigin) return { contentDocument: null };
+    return { contentDocument: docOf(frame) };
+  });
+  return {
+    readyState: step.readyState ?? "complete",
+    querySelectorAll: selector => selector === 'input:not([type="hidden"])'
+      ? inputs.filter(input => input.type !== "hidden")
+      : selector === "iframe" ? frames : [],
+  };
+}
 function pageOf(steps) {
   const page = {
     looks: 0,
@@ -40,20 +62,12 @@ function pageOf(steps) {
       if (!step) throw new Error("document replaced");
       const path = step.path ?? "/";
       const search = step.search ?? "";
+      const hash = step.hash ?? "";
       location = {
-        hostname: step.host, pathname: path, search, hash: step.hash ?? "",
-        get href() { return "https://" + step.host + path + search; },
+        hostname: step.host, pathname: path, search, hash,
+        get href() { return "https://" + step.host + path + search + hash; },
       };
-      const inputs = (step.inputs ?? []).map(item => {
-        const spec = typeof item === "string" ? { type: item } : item;
-        return { type: spec.type, getClientRects: () => (spec.type === "hidden" || spec.hidden ? [] : [1]) };
-      });
-      document = {
-        readyState: step.readyState ?? "complete",
-        querySelectorAll: selector => selector === 'input:not([type="hidden"])'
-          ? inputs.filter(input => input.type !== "hidden")
-          : [],
-      };
+      document = docOf(step);
       return fn(arg);
     },
   };
@@ -106,8 +120,12 @@ console.log(JSON.stringify({ login, looks: page.looks }));
 		{"ordinary page", `[target]`, "1000", false, 1},
 		{"login form", `[form]`, "1000", true, 1},
 		{"newids login form", `[newIdsForm]`, "1000", true, 1},
-		{"ids login form", `[idsForm]`, "1000", true, 1},
-		{"password box on a campus page", `[{ host: "ehall.seu.edu.cn", inputs: ["password"] }]`, "1000", true, 1},
+		// idsForm 只有非密码输入框：验证码、搜索框这类页面可能是中转，
+		// 现在先等地址停住再下结论（结论不变，仍是登录页）。
+		{"ids login form", `[idsForm]`, "1000", true, 0},
+		// 本校页面上的密码框可能是页内二次认证弹窗，SSO 会自己清掉，
+		// 现在先等地址停住再下结论（结论不变，仍是登录页）。
+		{"password box on a campus page", `[{ host: "ehall.seu.edu.cn", inputs: ["password"] }]`, "1000", true, 0},
 		{"password box elsewhere", `[{ host: "example.com", inputs: ["password"] }]`, "1000", false, 1},
 		{"passes through by itself", `[auth, auth, landing, target]`, "1000", false, 4},
 		{"passes through newids then ids", `[newIds, ids, landing, target]`, "1000", false, 4},
