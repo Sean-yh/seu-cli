@@ -116,6 +116,9 @@ func addFinance(root *cobra.Command, commands *registry) {
 		input["command"], input["due_detail"], input["today"] = "invoices", false, today
 		return financeLookup(cmd, input)
 	})
+
+	// 综合信息平台的报销、酬金与经费余额：只读，注册在 finance_reimburse.go。
+	addFinanceReimburse(group, commands)
 }
 
 func financeLookup(cmd *cobra.Command, input object) (result, error) {
