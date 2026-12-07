@@ -26,8 +26,10 @@ var (
 	articlePath = regexp.MustCompile(`(?i)(/20\d{2}/\d{4}/|/(?:info|content|news|detail|article|show|view)[/_-]?\d+|\d{4,}\.(?:html?|php|jsp|psp)$)`)
 	// 同一篇文章常被挂在多个栏目下（c71422a591828 与 c68659a591828 是同一篇），
 	// 只按完整链接去重会把它算成两条通知。
-	sudyArticle = regexp.MustCompile(`(?i)/(20\d{2}/\d{4})/c\d+a(\d+)/`)
-	spaceRuns   = regexp.MustCompile(`\s+`)
+	sudyArticle  = regexp.MustCompile(`(?i)/(20\d{2}/\d{4})/c\d+a(\d+)/`)
+	scriptWithID = regexp.MustCompile(`(?i)\.(?:php|jsp|asp|aspx)$`)
+	idInQuery    = regexp.MustCompile(`(?i)(?:^|&)id=\d+`)
+	spaceRuns    = regexp.MustCompile(`\s+`)
 )
 
 var navTitles = map[string]bool{
@@ -125,7 +127,12 @@ func isArticle(target *url.URL, source Source) bool {
 	if source.href != nil {
 		return source.href.MatchString(target.Path) || source.href.MatchString(target.String())
 	}
-	return articlePath.MatchString(target.Path)
+	if articlePath.MatchString(target.Path) {
+		return true
+	}
+	// PHP/JSP 站的详情页靠查询参数区分，例如 bencandy.php?fid=662&id=12345；
+	// 列表页 list.php?fid=662 没有 id，不会被当成文章。
+	return scriptWithID.MatchString(target.Path) && idInQuery.MatchString(target.RawQuery)
 }
 
 func acceptableTitle(title string) bool {

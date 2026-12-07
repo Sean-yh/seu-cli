@@ -158,3 +158,22 @@ func TestFetchAllHonoursCancellation(t *testing.T) {
 		t.Fatalf("cancelled fetch must not report ok: %+v", results[0])
 	}
 }
+
+func TestFetchAllHonoursMaxItems(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, listPage)
+	}))
+	defer server.Close()
+	source := mustSource(t, Source{
+		ID: "capped", Name: "受限源", Category: "其他",
+		URL: server.URL + "/list.htm", Evidence: EvidenceRead, MaxItems: 1,
+	})
+	results := FetchAll(context.Background(), Options{Sources: []Source{source}})
+	if !results[0].OK() || results[0].Count != 1 || len(results[0].Items) != 1 {
+		t.Fatalf("max_items ignored: %+v", results[0])
+	}
+	if results[0].Items[0].Date != "2026-12-01" {
+		t.Fatalf("max_items must keep the newest item: %+v", results[0].Items[0])
+	}
+}

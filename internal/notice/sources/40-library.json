@@ -58,8 +58,9 @@
       "site": "图书馆",
       "url": "https://lib.seu.edu.cn/list.php?fid=686",
       "href_pattern": "^/xskb/\\d{4}-\\d+\\.pdf$",
+      "max_items": 30,
       "evidence": "cli_read",
-      "note": "图书馆情报研究团队按期发布的学术快报（学科论文分析、原版图书推荐等），单页汇总 2021 年至今全部期次，条目链接为 lib.seu.edu.cn:8080 上的 PDF。",
+      "note": "图书馆情报研究团队按期发布的学术快报（学科论文分析、原版图书推荐等），单页汇总 2021 年至今全部期次，条目链接为 lib.seu.edu.cn:8080 上的 PDF；用 max_items 只保留最新 30 期，避免撑大本地状态。",
       "tags": ["学术资源", "情报研究", "快报"]
     },
     {

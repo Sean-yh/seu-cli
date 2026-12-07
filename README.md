@@ -127,7 +127,7 @@ seu-cli notices list --days 30              # 读本地已同步的通知，不�
 - 状态文件默认在 `~/.seu-cli/notices.json`，目录与文件都只对本人可读，可用 `--state-dir` 或环境变量 `SEU_CLI_STATE_DIR` 改位置。通知里可能带学号、金额等信息，默认不外发。
 - `digest` 默认看最近 7 天（含当天）；看本周讲座用 `seu-cli notices digest --category 讲座`。
 - 结果里的 `sources` 给出每个源本次的状态：`ok`、`http_error`、`network_error`、`timeout`、`parse_empty`、`bad_source`。`parse_empty` 表示页面结构变了或内容由脚本渲染，**不是**「今天没有通知」；`state` 为 `partial` 时部分源失败，`errors` 列出失败源。
-- 通知源登记在包内的 `internal/notice/sources/*.json`。想在本机加源而不重新编译，把自己的 JSON 放到一个目录，用 `--sources-dir <目录>` 读取；格式与内置文件一致。
+- 通知源登记在包内的 `internal/notice/sources/*.json`。想在本机加源而不重新编译，把自己的 JSON 放到一个目录，用 `--sources-dir <目录>` 读取；格式与内置文件一致。除 `id`、`name`、`category`、`url`、`evidence`、`note` 外，可用 `site`、`tags`、`pages` + `page_template`（含 `{n}`，n 从 2 开始）、`href_pattern`（只保留匹配的详情链接）、`max_items`（单源最多保留的最新条数）、`encoding`。
 - 只登记实测能抓到的公开页面。抓取频率保持克制，不绕验证码，不抓需要登录的内容。
 
 ## Agent 调用

@@ -122,3 +122,15 @@ func TestSelect(t *testing.T) {
 		t.Fatal("accepted an unknown source id")
 	}
 }
+
+func TestSourceRejectsBadMaxItems(t *testing.T) {
+	for _, limit := range []int{-1, 501} {
+		source := Source{
+			ID: "a", Name: "n", Category: "讲座",
+			URL: "https://a.seu.edu.cn/list.htm", Evidence: EvidenceRead, MaxItems: limit,
+		}
+		if err := source.validate(); err == nil {
+			t.Fatalf("accepted max_items %d", limit)
+		}
+	}
+}

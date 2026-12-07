@@ -202,3 +202,41 @@ func TestDateInText(t *testing.T) {
 		}
 	}
 }
+
+func TestExtractAcceptsScriptDetailLinks(t *testing.T) {
+	source := mustSource(t, Source{
+		ID: "lib", Name: "图书馆", Category: "讲座",
+		URL: "https://lib.seu.edu.cn/list.php?fid=662", Evidence: EvidenceRead,
+	})
+	page := `<html><body><ul>
+	  <li><span class="item-time">2026-11-20</span><a href="bencandy.php?fid=662&id=12159" title="讲座预告：文献检索">讲座预告：文献检索</a></li>
+	  <li><span class="item-time">2026-11-19</span><a href="list.php?fid=662&page=2">下一页</a></li>
+	  <li><span class="item-time">2026-11-18</span><a href="list.php?fid=662">栏目首页</a></li>
+	</ul></body></html>`
+	items, undated, err := Extract(source.URL, []byte(page), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if undated != 0 || len(items) != 1 {
+		t.Fatalf("only the detail link with an id may count: %+v (undated %d)", items, undated)
+	}
+	if items[0].URL != "https://lib.seu.edu.cn/bencandy.php?fid=662&id=12159" || items[0].Date != "2026-11-20" {
+		t.Fatal(items[0])
+	}
+}
+
+func TestExtractHrefPatternStillWins(t *testing.T) {
+	source := mustSource(t, Source{
+		ID: "lib", Name: "图书馆", Category: "讲座",
+		URL: "https://lib.seu.edu.cn/list.php?fid=686", Evidence: EvidenceRead,
+		HrefPattern: `^/xskb/\d{4}-\d+\.pdf$`,
+	})
+	page := `<html><body><ul>
+	  <li><span class="item-time">2026-11-20</span><a href="/xskb/2026-31.pdf">学术快报第三十一期</a></li>
+	  <li><span class="item-time">2026-11-19</span><a href="bencandy.php?fid=686&id=99" title="被模式排除的条目标题">被模式排除的条目标题</a></li>
+	</ul></body></html>`
+	items, _, err := Extract(source.URL, []byte(page), source)
+	if err != nil || len(items) != 1 || !strings.HasSuffix(items[0].URL, "/xskb/2026-31.pdf") {
+		t.Fatalf("href_pattern must override the default rule: %+v, %v", items, err)
+	}
+}

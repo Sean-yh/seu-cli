@@ -172,6 +172,9 @@ func fetchSource(ctx context.Context, client *http.Client, agent string, source 
 		}
 		return strings.Compare(a.Title, b.Title)
 	})
+	if source.MaxItems > 0 && len(items) > source.MaxItems {
+		items = items[:source.MaxItems]
+	}
 	result.State = StateOK
 	result.Count = len(items)
 	result.Items = items

@@ -46,11 +46,13 @@ type Source struct {
 	Pages        int    `json:"pages,omitempty"`
 	PageTemplate string `json:"page_template,omitempty"`
 	// HrefPattern 覆盖默认的文章链接判定，只保留匹配的链接。
-	HrefPattern string   `json:"href_pattern,omitempty"`
-	Encoding    string   `json:"encoding,omitempty"`
-	Evidence    string   `json:"evidence"`
-	Note        string   `json:"note,omitempty"`
-	Tags        []string `json:"tags,omitempty"`
+	HrefPattern string `json:"href_pattern,omitempty"`
+	// MaxItems 限制单个源最多保留的条目数（按日期从新到旧），用于单页条目过多的归档型栏目。
+	MaxItems int      `json:"max_items,omitempty"`
+	Encoding string   `json:"encoding,omitempty"`
+	Evidence string   `json:"evidence"`
+	Note     string   `json:"note,omitempty"`
+	Tags     []string `json:"tags,omitempty"`
 
 	href *regexp.Regexp
 }
@@ -175,6 +177,9 @@ func (s *Source) validate() error {
 	}
 	if s.Pages < 0 || s.Pages > 20 {
 		return errors.New("pages 必须在 0 到 20 之间。")
+	}
+	if s.MaxItems < 0 || s.MaxItems > 500 {
+		return errors.New("max_items 必须在 0 到 500 之间。")
 	}
 	if s.Pages > 1 && !strings.Contains(s.PageTemplate, "{n}") {
 		return errors.New("pages 大于 1 时 page_template 必须包含 {n}。")
