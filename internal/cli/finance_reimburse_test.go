@@ -478,8 +478,24 @@ console.log(JSON.stringify({ reply: emitted.at(-1), writes }));
 		t.Fatalf("空表必须带着页面自己的标记：%v", table)
 	}
 
-	// 没有标记的空表就是「结构没读对」，绝不能当成没有记录。
-	withoutMarker := reimburseScript(t, `
+	// 有行但全是空格子、又没有页面标记：结构没读对，绝不能当成没有记录。
+	blankRows := reimburseScript(t, `
+const doc = frameDoc("/WF_YB6/main2.jsp", [
+  jqgrid({ id: "gridWF_YB6_110", headers: reimbursementHeaders, rows: [reimbursementHeaders.map(() => "")] }),
+]);
+installPlatform({ WF_YB6: { src: "/WF_YB6/main2.jsp", doc } });
+lookupReply = { task, newSpace: true };
+await run();
+console.log(JSON.stringify({ reply: emitted.at(-1), writes }));
+`)
+	assertReimburseReadOnly(t, blankRows)
+	failed := object(blankRows["reply"].(map[string]any))
+	if failed["state"] != "structure_unverified" || failed["reason"] != "empty_without_marker" {
+		t.Fatalf("有行却全空、又没有空标记，必须报结构未核验：%v", failed)
+	}
+
+	// 一行数据都没有（只有表头与占位行）：等满期限后按「无数据行」判空，并如实标出依据。
+	noRows := reimburseScript(t, `
 const doc = frameDoc("/WF_YB6/main2.jsp", [
   jqgrid({ id: "gridWF_YB6_110", headers: reimbursementHeaders, rows: [] }),
 ]);
@@ -488,10 +504,14 @@ lookupReply = { task, newSpace: true };
 await run();
 console.log(JSON.stringify({ reply: emitted.at(-1), writes }));
 `)
-	assertReimburseReadOnly(t, withoutMarker)
-	failed := object(withoutMarker["reply"].(map[string]any))
-	if failed["state"] != "structure_unverified" || failed["reason"] != "empty_without_marker" {
-		t.Fatalf("没有空标记的空表必须报结构未核验：%v", failed)
+	assertReimburseReadOnly(t, noRows)
+	empty := object(noRows["reply"].(map[string]any))
+	if empty["state"] != "no_records" {
+		t.Fatalf("完全没有数据行时应判为空表：%v", empty)
+	}
+	emptyTable := object(empty["table"].(map[string]any))
+	if emptyTable["empty"] != true || emptyTable["empty_marker_kind"] != "no_data_rows" || emptyTable["marker_missing"] != true {
+		t.Fatalf("判空依据必须如实标出：%v", emptyTable)
 	}
 }
 
@@ -565,10 +585,6 @@ func TestReimburseReportsStructureAndColumnFailures(t *testing.T) {
     "测试人甲", "2026-01-05", "09:00", "测试窗口", "已打印", "测试类型",
   ]] }),
 ])`, "structure_unverified", "frozen_columns_unverified"},
-		{"声明的列被隐藏", `frameDoc("/WF_YB6/main2.jsp", [
-  jqgrid({ headers: reimbursementHeaders.map(label => label === "状态" ? { label, attrs: { style: "display:none" } } : label), rows: [] }),
-  el("div", { class: "ui-jqgrid-emptytext" }, [], "没有数据"),
-])`, "columns_unverified", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			reply := reimburseScript(t, `
@@ -590,6 +606,49 @@ console.log(JSON.stringify({ reply: emitted.at(-1), writes }));
 				t.Fatalf("失败状态不得带表格数据：%v", body)
 			}
 		})
+	}
+}
+
+// 声明过的列在页面上被隐藏时不算失败：如实记进 skipped_columns，其余列照常输出。
+func TestReimburseKeepsDeclaredButHiddenColumnInSkipped(t *testing.T) {
+	reply := reimburseScript(t, `
+const doc = frameDoc("/WF_YB6/main2.jsp", [
+  jqgrid({
+    headers: reimbursementHeaders.map(label => label === "状态" ? { label, attrs: { style: "display:none" } } : label),
+    rows: [["BX-2026-0001", "测试大类", "P-001", "2026-01-02", "测试摘要", "1200.00", "已审核", "测试人甲", "2026-01-05", "09:00", "测试窗口", "已打印", "测试类型"]],
+  }),
+]);
+installPlatform({ WF_YB6: { src: "/WF_YB6/main2.jsp", doc } });
+lookupReply = { task, newSpace: true };
+await run();
+console.log(JSON.stringify({ reply: emitted.at(-1), writes }));
+`)
+	assertReimburseReadOnly(t, reply)
+	body := object(reply["reply"].(map[string]any))
+	if body["state"] != "ok" {
+		t.Fatalf("隐藏列不该让命令失败：%v", body)
+	}
+	table := object(body["table"].(map[string]any))
+	skipped := table["skipped_columns"].([]any)
+	if len(skipped) != 1 {
+		t.Fatalf("被隐藏的列要记进 skipped_columns：%v", skipped)
+	}
+	entry := object(skipped[0].(map[string]any))
+	if entry["label"] != "状态" || entry["kind"] != "hidden" {
+		t.Fatalf("被隐藏的列要标明标签与原因：%v", entry)
+	}
+	columns := table["columns"].([]any)
+	if len(columns) != 12 {
+		t.Fatalf("其余 12 列都要有：%v", columns)
+	}
+	for _, raw := range columns {
+		if object(raw.(map[string]any))["label"] == "状态" {
+			t.Fatalf("被隐藏的列不得出现在 columns 里：%v", columns)
+		}
+	}
+	row := object(table["rows"].([]any)[0].(map[string]any))
+	if row["bill_no"] != "BX-2026-0001" || row["print_flag"] != "已打印" || len(row) != 12 {
+		t.Fatalf("行数据按可见列对齐：%v", row)
 	}
 }
 

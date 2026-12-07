@@ -151,14 +151,37 @@ function reimburseMenuTarget(args) {
     if (path === args.framePath) { doc = inner; break; }
   }
   if (!doc) return { state: "frame_not_loaded", frame_path: args.framePath };
-  let anchors = [];
-  try { anchors = [...doc.querySelectorAll("a")]; } catch { anchors = []; }
-  const found = anchors.filter(anchor => readText(anchor) === args.label);
-  if (!found.length) return { state: "menu_item_not_found", label: args.label, anchors: anchors.length };
-  if (found.length > 1) return { state: "menu_item_ambiguous", label: args.label, matches: found.length };
+  // 菜单项不一定是 <a>：平台里也有按钮和列表项。按选择器优先级取第一个「恰好命中一个」的。
+  const selectors = ["a", "button", "input[type=button]", "input[type=submit]", "li", "span"];
+  const labelOf = node => {
+    const text = readText(node);
+    if (text) return text;
+    let raw = "";
+    try { raw = String(node.getAttribute("value") ?? ""); } catch { raw = ""; }
+    return raw.replace(/\s+/g, " ").trim();
+  };
+  let found = [];
+  let scanned = 0;
+  for (const selector of selectors) {
+    let nodes = [];
+    try { nodes = [...doc.querySelectorAll(selector)]; } catch { nodes = []; }
+    scanned += nodes.length;
+    const hits = nodes.filter(node => labelOf(node) === args.label);
+    if (hits.length === 1) { found = hits; break; }
+    if (hits.length > 1) return { state: "menu_item_ambiguous", label: args.label, matches: hits.length };
+  }
+  if (!found.length) return { state: "menu_item_not_found", label: args.label, anchors: scanned };
   let href = "";
   try { href = String(found[0].getAttribute("href") ?? ""); } catch { href = ""; }
-  const trimmed = href.trim();
+  let trimmed = href.trim();
+  if (trimmed === "" || /^javascript:/i.test(trimmed) || trimmed === "#") {
+    // 地址写在处理脚本属性里时，只读那段字符串里的页面地址，不执行它。
+    let handler = "";
+    try { handler = String(found[0].getAttribute("onclick") ?? ""); } catch { handler = ""; }
+    const parts = String(handler).split(/['"]/).map(part => part.trim()).filter(Boolean);
+    const candidate = parts.find(part => /\.jsp(\?|$)/i.test(part));
+    if (candidate) trimmed = candidate;
+  }
   if (trimmed === "") return { state: "menu_target_unverified", label: args.label, reason: "href_empty" };
   if (/^javascript:/i.test(trimmed)) {
     return { state: "menu_target_unverified", label: args.label, reason: "href_not_a_url", href_kind: "javascript" };
@@ -266,7 +289,9 @@ function reimburseFrameView(args) {
     }
     return rows
       .filter(row => [...row.children].some(cell => cell.tagName === "TD"))
-      .filter(row => !String(row.className ?? "").includes("jqgfirstrow"));
+      .filter(row => !String(row.className ?? "").includes("jqgfirstrow"))
+      // 合计行（footrow）不是数据行：没有数据时它照样有值，不能当成记录。
+      .filter(row => !String(row.className ?? "").includes("footrow"));
   };
   const cellsOf = row => [...row.children].filter(cell => cell.tagName === "TD");
   // 隐藏列：不出值，但索引照旧对齐。
@@ -423,9 +448,9 @@ function reimburseFrameView(args) {
     columns.push({ field: fieldOf.get(label) ?? "col_" + index, label, index });
   });
 
-  // 声明过的列必须真的能出值：被隐藏或被重复丢弃的列一律按未核验处理。
+  // 声明过的列必须在表头里存在；被隐藏或被重复丢弃的列不算失败，如实记进 skipped_columns。
   if (expected) {
-    const present = new Set(columns.map(column => column.label));
+    const present = new Set(chosen.labels);
     const missing = expected.filter(label => !present.has(label));
     if (missing.length) {
       return {
@@ -476,15 +501,22 @@ function reimburseFrameView(args) {
   };
 
   let emptyMarker = null;
+  let markerMissing = false;
   if (!outRows.length) {
     emptyMarker = findMarker();
     if (!emptyMarker) {
-      return {
-        state: "structure_unverified",
-        reason: "empty_without_marker",
-        frame_path: args.framePath,
-        header_columns: headerCount,
-      };
+      // 有行但全是空格子：结构没读对，照旧报未核验。
+      if (mainRows.length || frozenRows.length) {
+        return {
+          state: "structure_unverified",
+          reason: "empty_without_marker",
+          frame_path: args.framePath,
+          header_columns: headerCount,
+        };
+      }
+      // 一行数据都没有（只有表头、占位行与合计行）：等满期限后据此判空。
+      markerMissing = true;
+      emptyMarker = { kind: "no_data_rows", text: "主表与冻结表均无数据行（只有表头、占位行与合计行）" };
     }
   }
 
@@ -531,6 +563,7 @@ function reimburseFrameView(args) {
       empty: outRows.length === 0,
       empty_marker: emptyMarker ? emptyMarker.text : null,
       empty_marker_kind: emptyMarker ? emptyMarker.kind : null,
+      marker_missing: markerMissing,
       skipped_columns: [
         ...checkboxColumns.map(index => ({ index, kind: "checkbox" })),
         ...hiddenColumns,
@@ -593,6 +626,15 @@ async function reimburseEnter(page) {
 
 // 等目标 frame 加载完再读：loading 只表示还在等，不是最终结论。
 async function reimburseRead(page, framePath, view) {
+  // 表格是异步填充的：表还没出来、或主表暂时没行时继续等，到期限才下结论。
+  const notReady = value => {
+    if (!value || typeof value !== "object") return false;
+    if (value.state === "loading" || value.state === "frame_not_loaded" || value.state === "table_not_found") return true;
+    if (value.state === "ok" && value.table && value.table.marker_missing === true) return true;
+    if (value.state !== "structure_unverified") return false;
+    return ["jqgrid_header_row_missing", "jqgrid_body_table_missing", "empty_without_marker", "frozen_columns_unverified"]
+      .includes(value.reason ?? "");
+  };
   const probe = {
     origin: reimburseOrigin,
     framePath,
@@ -611,7 +653,7 @@ async function reimburseRead(page, framePath, view) {
         return { state: "login_required", reason: "signon_page" };
       }
       // 菜单切换是异步的：目标 frame 还没出现时继续等，到期限才下结论。
-      if (state.state !== "loading" && state.state !== "frame_not_loaded") return state;
+      if (!notReady(state)) return state;
     }
     if (await atLogin(page)) return { state: "login_required", reason: "signon_page" };
     await reimburseSleep();
@@ -628,7 +670,7 @@ async function reimburseFollow(page, view) {
     found = await page.evaluate(reimburseMenuTarget, {
       origin: reimburseOrigin, framePath: view.frame_path, label: view.menu_label,
     }).catch(() => null);
-    if (found && found.state !== "frame_not_loaded") break;
+    if (found && found.state !== "frame_not_loaded" && found.state !== "menu_item_not_found") break;
     if (await atLogin(page)) return { state: "login_required", reason: "signon_page" };
     await reimburseSleep();
   }

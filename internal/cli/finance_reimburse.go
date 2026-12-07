@@ -27,14 +27,12 @@ var errReimburseUnverified = errors.New("财务处综合信息平台结果无法
 var reimburseRequiredFields = map[string][]string{
 	"reimbursements": {
 		"bill_no", "business_category", "project_no", "filled_on", "summary", "total_amount",
-		"status", "actual_reimburser", "appointment_date", "appointment_time", "appointment_window",
-		"print_flag", "business_type",
+		"status", "actual_reimburser", "print_flag",
 	},
 	"projects": {
 		"project_code", "project_name", "owner", "opening_balance", "annual_income_budget",
-		"annual_expense", "annual_adjustment", "budget_execution_rate", "project_balance",
-		"frozen_amount", "available_balance", "execution_ratio_percent", "execution_share_percent",
-		"created_at", "operation", "actual_available", "remark",
+		"annual_expense", "annual_adjustment", "project_balance",
+		"frozen_amount", "available_balance", "created_at", "operation",
 	},
 }
 
