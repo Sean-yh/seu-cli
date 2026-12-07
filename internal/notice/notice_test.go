@@ -16,13 +16,21 @@ func TestLoadEmbeddedSources(t *testing.T) {
 		t.Fatalf("embedded sources look truncated: %d", len(sources))
 	}
 	seen := map[string]bool{}
+	urls := map[string]string{}
 	for _, source := range sources {
 		if seen[source.ID] {
 			t.Fatalf("duplicate source id %q", source.ID)
 		}
 		seen[source.ID] = true
+		if previous, duplicate := urls[source.URL]; duplicate {
+			t.Fatalf("sources %q and %q register the same url %s", previous, source.ID, source.URL)
+		}
+		urls[source.URL] = source.ID
 		if source.Name == "" || source.URL == "" || source.Evidence == "" {
 			t.Fatalf("incomplete source: %+v", source)
+		}
+		if source.Note == "" {
+			t.Fatalf("source %q must explain what it covers in note", source.ID)
 		}
 		if !strings.Contains(source.URL, "seu.edu.cn") {
 			t.Fatalf("source %q points outside seu.edu.cn: %s", source.ID, source.URL)
