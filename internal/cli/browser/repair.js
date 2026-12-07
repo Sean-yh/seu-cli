@@ -1,8 +1,8 @@
 
+const repairSpaceName = "东南大学报修";
 const spaces = await listTaskSpaces();
-const existing = input.space
-  ? spaces.find(space => space.id === input.space)
-  : spaces.find(space => space.name === "东南大学报修");
+// 挑空间与所有权状态机只有 campus.js 一份：这里只负责把它算出来的结论落到报修自己的口径上。
+const existing = findSpace(spaces, repairSpaceName, input.space);
 const result = (state, space, extra = {}) =>
   console.log("SEU_CLI_RESULT " + JSON.stringify({ state, space, ...extra }));
 const repairPath = "/h5/pages/repair/addRepair/AddRepair";
@@ -13,34 +13,25 @@ const authOrigins = authHosts.map(host => "https://" + host);
 const exactText = label => "text=" + JSON.stringify(label);
 
 async function repairPage() {
-  if (input.space && !existing) {
-    result("space_missing", input.space);
-    return;
-  }
-  if (existing && existing.name !== "东南大学报修") {
+  const decision = decideSpace(existing, {
+    name: repairSpaceName, space: input.space, resume: input.resume, missingState: "space_missing",
+  });
+  // 编号命中但那个空间不是报修的：报修自己的口径是 wrong_space 并带上那个空间的编号，
+  // 共享状态机只按「找不到」报编号，所以这一格留在本地。
+  if (decision.action === "missing" && existing) {
     result("wrong_space", existing.id);
     return;
   }
-  if (existing?.ownership === "agentDelegatedToUser" && !input.resume) {
-    result("login_pending", existing.id);
+  if (decision.action === "missing" || decision.action === "blocked") {
+    result(decision.state, decision.space);
     return;
   }
 
-  let task;
-  if (!existing) {
-    task = await taskSpace("东南大学报修");
-  } else if (existing.ownership === "agentDelegatedToUser") {
-    task = await takeOverTaskSpace(existing.id);
-  } else if (existing.ownership === "user") {
-    if (!input.resume) {
-      result("resume_required", existing.id);
-      return;
-    }
-    task = await claimTaskSpace(existing.id);
-  } else {
-    task = await taskSpace(existing.id);
-  }
-  announce(task, !existing);
+  const task = decision.action === "create" ? await taskSpace(repairSpaceName)
+    : decision.action === "takeover" ? await takeOverTaskSpace(decision.space)
+    : decision.action === "claim" ? await claimTaskSpace(decision.space)
+    : await taskSpace(decision.space);
+  announce(task, decision.newSpace);
 
   const tabs = await task.tabs();
   const serviceTabs = tabs.filter(tab => {
@@ -53,7 +44,7 @@ async function repairPage() {
   const blank = tabs.length === 1 && tabs[0].url === "about:blank";
   // 新建空间只有一个页面时，无论它的初始标签是什么（chrome://newtab/、about:blank
   // 或 Ego 自己的起始页），都当作可用的空白页；页面数不恰为 1 时一律不碰。
-  const fresh = !existing && tabs.length === 1 && (await task.pages()).length === 1;
+  const fresh = decision.newSpace && tabs.length === 1 && (await task.pages()).length === 1;
   let target = serviceTabs.length === 1 ? serviceTabs[0] : null;
   if (!target && !serviceTabs.length && (blank || fresh)) target = tabs[0];
   if (!target) {
