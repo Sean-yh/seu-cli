@@ -1,11 +1,32 @@
 
 const emit = value => console.log("SEU_CLI_RESULT " + JSON.stringify(value));
 const authHosts = ["auth.seu.edu.cn", "newids.seu.edu.cn", "ids.seu.edu.cn"];
+// 单点登录自动跳转的三个时限。缺省值就是历史行为；需要放宽（慢网、慢机器）时，
+// 由调用方在 input.signon 里按项覆盖，例如 input.signon = { settle: 5000 }。
+const signOnDefaults = { timeout: 15000, settle: 3000, poll: 100 };
+
+// 只认有限的非负数（数字或数字串），其余一律回落到缺省值：
+// 一个脏输入不能把等待变成死循环，也不能把「停住多久」变成 0 而误判。
+function signOnTiming(overrides) {
+  const source = overrides && typeof overrides === "object" ? overrides : {};
+  const timing = {};
+  for (const key of Object.keys(signOnDefaults)) {
+    const raw = source[key];
+    const value = typeof raw === "number" ? raw
+      : typeof raw === "string" && raw.trim() !== "" ? Number(raw)
+      : NaN;
+    timing[key] = Number.isFinite(value) && value >= 0 ? value : signOnDefaults[key];
+  }
+  return timing;
+}
+
+// input 由 Go 侧拼在脚本最前面；脚本被单独执行时可能没有 input，那就用缺省值。
+const signOnSettings = signOnTiming(typeof input === "object" && input ? input.signon : null);
 // 单点登录自动跳转最长等这么久；途中地址一直在变就继续等。
-const signOnTimeout = 15000;
+const signOnTimeout = signOnSettings.timeout;
 // 认证页或带 ticket 的落地页上，地址连续这么久没再变，才认定它停住了。
-const signOnSettle = 3000;
-const signOnPoll = 100;
+const signOnSettle = signOnSettings.settle;
+const signOnPoll = signOnSettings.poll;
 
 // 任务空间一拿到就报给 Go 侧：进程被超时杀掉时，只有本次新建的空间才会被收掉，
 // 用户自己的空间保持原样。
@@ -13,27 +34,53 @@ function announce(task, newSpace) {
   console.log("SEU_CLI_PROGRESS " + JSON.stringify({ space: task.spaceId, new_space: !!newSpace }));
 }
 
+// 挑空间：指定了编号就只认编号（名字对不上由 decideSpace 判定），否则按名字取第一个。
+function findSpace(spaces, name, wanted) {
+  return (wanted ? spaces.find(space => space.id === wanted) : spaces.find(space => space.name === name)) ?? null;
+}
+
+// 任务空间所有权状态机：只看「匹配到的空间」和「本次请求」，不碰浏览器，所以可以直接单测。
+// action 取值：
+//   missing  找不到指定编号，或编号对应的空间名字对不上 → 按 missingState 报错；
+//   blocked  空间已交回用户（agentDelegatedToUser）或归用户所有（user），而本次没有 --resume
+//            → 先让用户登录（login_pending）或确认接管（resume_required）；
+//   create   没有可用的空间 → 用名字新建；
+//   takeover 接管已交回给用户的空间；claim 认领用户自己的空间；reuse 复用 agent 自己的空间。
+// state/space 是要 emit 的内容，newSpace 标明这个空间是不是本次新建的（超时收尾只收新建的）。
+function decideSpace(entry, request) {
+  const wanted = request.space;
+  if ((wanted && !entry) || (entry && entry.name !== request.name)) {
+    return { action: "missing", state: request.missingState, space: wanted, newSpace: false };
+  }
+  const handedOff = entry?.ownership === "agentDelegatedToUser";
+  const userOwned = entry?.ownership === "user";
+  if ((handedOff || userOwned) && !request.resume) {
+    return {
+      action: "blocked", state: handedOff ? "login_pending" : "resume_required",
+      space: entry.id, newSpace: false,
+    };
+  }
+  if (!entry) return { action: "create", state: null, space: null, newSpace: true };
+  if (handedOff) return { action: "takeover", state: null, space: entry.id, newSpace: false };
+  if (userOwned) return { action: "claim", state: null, space: entry.id, newSpace: false };
+  return { action: "reuse", state: null, space: entry.id, newSpace: false };
+}
+
 async function lookupTask(name, missingState) {
   const spaces = await listTaskSpaces();
-  const current = input.space
-    ? spaces.find(space => space.id === input.space)
-    : spaces.find(space => space.name === name);
-  if ((input.space && !current) || (current && current.name !== name)) {
-    emit({ state: missingState, space: input.space });
+  const decision = decideSpace(findSpace(spaces, name, input.space), {
+    name, space: input.space, resume: input.resume, missingState,
+  });
+  if (decision.action === "missing" || decision.action === "blocked") {
+    emit({ state: decision.state, space: decision.space });
     return null;
   }
-  const handedOff = current?.ownership === "agentDelegatedToUser";
-  const userOwned = current?.ownership === "user";
-  if ((handedOff || userOwned) && !input.resume) {
-    emit({ state: handedOff ? "login_pending" : "resume_required", space: current.id });
-    return null;
-  }
-  const task = !current ? await taskSpace(name)
-    : handedOff ? await takeOverTaskSpace(current.id)
-    : userOwned ? await claimTaskSpace(current.id)
-    : await taskSpace(current.id);
-  announce(task, !current);
-  return { task, newSpace: !current };
+  const task = decision.action === "create" ? await taskSpace(name)
+    : decision.action === "takeover" ? await takeOverTaskSpace(decision.space)
+    : decision.action === "claim" ? await claimTaskSpace(decision.space)
+    : await taskSpace(decision.space);
+  announce(task, decision.newSpace);
+  return { task, newSpace: decision.newSpace };
 }
 
 // 认证域名上出现可见输入框，或本校页面上出现可见密码框，才是等用户操作的登录页。
