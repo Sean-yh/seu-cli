@@ -64,7 +64,7 @@ seu-cli spending --days 7
 
 `doctor` 检查本机依赖，`list` 显示可用的服务入口和命令。余额、消费和在线报修等网页业务需要 Ego Lite 的 `ego-browser` 和校园登录会话。
 
-需要认证的命令会复用已有会话。若返回 `login_required`，在打开的浏览器空间完成登录，再用原命令加 `--space <编号> --resume` 继续。编号取自结果的 `space` 字段。
+需要认证的命令会复用已有会话。若返回 `login_required`，在打开的浏览器空间完成登录，再用原命令加 `--space <编号> --resume` 继续。编号取自结果的 `space` 字段。也可以先跑 `seu-cli login` 把登录这一步单独做完，详见下方「登录与会话」。
 
 实时工作台读取使用包内的 `seu-campus`，需要数智东南客户端和 macOS 辅助功能权限。在客户端打开「工作台 → 全部应用」并清空搜索框后，运行 `seu-cli list --live`。
 
@@ -132,6 +132,62 @@ seu-cli notices list --days 30              # 读本地已同步的通知，不�
 - 输出按文章身份跨源去重：同一篇通知挂在多个栏目时只保留一条，其余来源记在条目的 `also_in` 里。
 - `sources` 里每个源还会给出 `undated_dropped`（有标题但没日期）、`title_rejected`（标题长度不合规或形如电话、邮箱）和 `future_dropped`（日期落在未来）三个计数，用来区分「真的没通知」和「解析没抓到」。
 - 只登记实测能抓到的公开页面。抓取频率保持克制，不绕验证码，不抓需要登录的内容。
+
+## 登录与会话
+
+需要认证的命令（余额、消费、课表、报修等）复用浏览器里的校园统一认证会话。登录现在有专门的命令：
+
+| 命令 | 作用 | 副作用 |
+| --- | --- | --- |
+| `seu-cli login` | 打开统一认证登录页，由你自己完成登录（不填字段、不提交表单），停在登录页就把空间交给你 | 打开或复用任务空间 |
+| `seu-cli login --auto` | 用 macOS 钥匙串里的凭据自动登录 | 同上 |
+| `seu-cli session` | 只读检查当前会话是否可用，不新建、不接管、不提交 | 无 |
+| `seu-cli logout` | 收掉登录任务空间；归你所有的空间要 `--force` | 结束任务空间 |
+
+- `--space <编号>` 指定已有空间；`--resume` 表示你已在那个空间里完成登录、让命令接管它。
+- 自动登录的凭据来自钥匙串，条目名默认 `seu-sso`，可用 `--service` 或环境变量 `SEU_KEYCHAIN_SERVICE` 改。准备凭据在本机终端执行（`-w` 放最后，提示输入时不回显，口令不经过对话）：
+
+  ```bash
+  security add-generic-password -U -s seu-sso -a '你的一卡通号' -w
+  ```
+
+- 自动登录的风控保护：只提交一次；返回「用户名或密码错误」时不重试（`bad_credentials`）；页面出现验证码就先停下（`captcha_required`），不读钥匙串、不填表，把空间交给你；已有可用会话时完全不碰钥匙串。口令只在页面里填写，不进标准输出、命令行参数或日志。
+- `doctor` 多报一项 `campus_session`（只读，不影响退出码）：`ok` 可用、`login_required` 需要登录、`no_space` 没有可复用的空间、`login_pending` 空间已交回给你、`space_user_owned` 空间归你所有。
+
+### 任务空间状态机
+
+| 匹配到的空间 | 本次请求 | 动作 | 结果 |
+| --- | --- | --- | --- |
+| 没有 | 未指定编号或按名字找不到 | 新建 | 继续执行 |
+| 编号命中但名字不是本命令的 | — | 报错 | `space_missing`（报修是 `wrong_space`） |
+| 归 agent 所有 | — | 复用 | 继续执行 |
+| 已交回给用户 | 无 `--resume` | 停手 | `login_pending` |
+| 已交回给用户 | `--resume` | 接管 | 继续执行 |
+| 归用户所有 | 无 `--resume` | 停手 | `resume_required` |
+| 归用户所有 | `--resume` | 认领 | 继续执行 |
+
+### 登录判定与时限
+
+判定集中在 `internal/cli/browser/campus.js`，业务脚本不再自己判断：
+
+- 认证域（auth、newids、ids）上出现可见密码框，立刻判「需要登录」。
+- 认证域上只有非密码输入框（验证码、搜索框），或本校页面上出现密码框（页内二次认证弹窗），先按「可能还在中转」等地址停住再下结论。
+- 隐藏域、未渲染的输入框不算输入框；同源 iframe 里的表单会被读到；裸域 `seu.edu.cn` 算本校；ticket 出现在查询串、hash 或路径段都算中转。
+- 三个时限可用环境变量覆盖（毫秒，缺省 15000 / 3000 / 100）：`SEU_CLI_SIGNON_TIMEOUT`（单点登录跳转最长等待）、`SEU_CLI_SIGNON_SETTLE`（地址停住多久才算停住）、`SEU_CLI_SIGNON_POLL`（轮询间隔）。慢网或慢机器上可以放宽，脏值会被忽略并回落缺省值。
+
+### 常见状态
+
+| state | 含义 | 处理 |
+| --- | --- | --- |
+| `login_required` | 停在登录页 | 在已打开的空间里完成登录，再带 `--space <编号> --resume` 重跑原命令；或先跑 `seu-cli login` |
+| `login_pending` | 空间已交回给你，等你登录 | 登录后带 `--resume` 继续 |
+| `resume_required` | 空间归你所有 | 确认后带 `--resume` 接管 |
+| `credential_missing`、`credential_unreadable` | 钥匙串里没有或读不到凭据 | 按上面的命令写入或更新凭据 |
+| `captcha_required` | 门户要求验证码 | 自动登录停下，手动在那个空间里完成 |
+| `bad_credentials` | 用户名或密码错误 | 更新钥匙串凭据；不会自动重试 |
+| `browser_timeout` | 等待超时 | 结果里带 `timeout_ms`；本次新建的空间会被自动收掉 |
+
+登录链路的发版前检查见 [docs/login-smoke.md](docs/login-smoke.md)。
 
 ## Agent 调用
 
