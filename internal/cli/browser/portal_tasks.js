@@ -108,8 +108,9 @@ async function settleTabs(page, wanted, timeout) {
     const rendered = tabs.matches.length >= 1 && tabs.selected.length >= 1;
     const excess = tabs.matches.length > 1 || tabs.selected.length > 1;
     if (rendered || excess) return tabs;
-    if (await atLogin(page)) return null;
     if (Date.now() >= deadline) return tabs;
+    // 等待期间的登录判定也受同一个时限约束，不会把 12 秒的等待拖长。
+    if (await atLogin(page, deadline - Date.now())) return null;
     await new Promise(resolve => setTimeout(resolve, 250));
   }
 }
@@ -131,7 +132,8 @@ async function readTasks(page, view, timeout = 12000) {
   let current = await route();
   if (await atLogin(page)) return { state: "login_required" };
   if (!current || current.origin !== tasksOrigin || current.path !== tasksPath) {
-    await open(page, tasksUrl);
+    // open 会等单点登录的自动跳转走完，返回值就是是否停在登录页。
+    if (await open(page, tasksUrl)) return { state: "login_required" };
     current = await route();
     if (await atLogin(page)) return { state: "login_required" };
     if (!current || current.origin !== tasksOrigin || current.path !== tasksPath) {
