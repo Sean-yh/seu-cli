@@ -1,0 +1,77 @@
+{
+  "batch": "life",
+  "sources": [
+    {
+      "id": "bwc-traffic",
+      "name": "保卫处 交通服务",
+      "category": "保卫",
+      "site": "保卫处",
+      "url": "https://bwc.seu.edu.cn/62534/list.htm",
+      "href_pattern": "/c62534a\\d+/",
+      "evidence": "cli_read",
+      "note": "校园车辆综合管理与交通服务平台操作手册、博士生报备车权限说明、交通安全承诺书等车辆通行类公告。href_pattern 只保留本栏目，避开页脚联系方式条目。",
+      "tags": ["车辆", "交通", "停车"]
+    },
+    {
+      "id": "bwc-household",
+      "name": "保卫处 户籍办理指南",
+      "category": "保卫",
+      "site": "保卫处",
+      "url": "https://bwc.seu.edu.cn/hjblzn/list.htm",
+      "href_pattern": "/c62621a\\d+/",
+      "evidence": "cli_read",
+      "note": "户口迁入迁出、居住证办理、常住人口登记表借用、毕业生户口迁出须知与新生户籍问答等户政类通知。href_pattern 只保留本栏目，避开页脚联系方式条目。",
+      "tags": ["户籍", "居住证", "户口"]
+    },
+    {
+      "id": "jbxq-notices",
+      "name": "江北校区管委会 通知公告",
+      "category": "后勤",
+      "site": "江北校区管委会",
+      "url": "https://jbxq.seu.edu.cn/54831/list.htm",
+      "evidence": "cli_read",
+      "note": "江北校区班车与接驳车运行调整、体育棚房开放与闭馆、门禁系统启用、人员车辆信息报备、基建施工与极端天气防御等校区生活通告。",
+      "tags": ["班车", "接驳车", "门禁", "场馆", "基建"]
+    },
+    {
+      "id": "tyx-notices",
+      "name": "体育系 信息通告",
+      "category": "学生",
+      "site": "体育系",
+      "url": "https://tyx.seu.edu.cn/2192/list.htm",
+      "evidence": "cli_read",
+      "note": "体育场地与赛事安排、校园跑与跑操、体质健康监测、体育理论考试、运动会规程，以及体育系奖助与推免公示。条目日期以列表页文字为准，与链接路径日期偶有不一致。",
+      "tags": ["体育", "场馆", "赛事", "跑操"]
+    },
+    {
+      "id": "zcc-notices",
+      "name": "资产管理处 通知公告",
+      "category": "后勤",
+      "site": "资产管理处",
+      "url": "https://zcc.seu.edu.cn/22723/list.htm",
+      "evidence": "cli_read",
+      "note": "校内房屋与商业网点招标意向、宾馆与资产评估机构选聘结果、全校设备家具资产管理工作检查等资产类公告。",
+      "tags": ["资产", "招标", "商业网点"]
+    },
+    {
+      "id": "sbc-notices",
+      "name": "实验室与设备管理处 通知公告",
+      "category": "后勤",
+      "site": "实验室与设备管理处",
+      "url": "https://sbc.seu.edu.cn/5554/list.htm",
+      "evidence": "cli_read",
+      "note": "实验室安全与环保、仪器设备采购与无纸化建账报销、实验教学项目申报、实验室信息统计等设备与实验室管理通知。",
+      "tags": ["实验室", "设备", "安全"]
+    },
+    {
+      "id": "hospital-notices",
+      "name": "校医院 通知公告",
+      "category": "后勤",
+      "site": "校医院",
+      "url": "https://hospital.seu.edu.cn/3927/list.htm",
+      "evidence": "cli_read",
+      "note": "教职工健康体检、寒暑假各医疗点值班安排、大病医疗互助、职工子女保育费报销等医疗与健康服务通知。",
+      "tags": ["校医院", "体检", "值班"]
+    }
+  ]
+}
