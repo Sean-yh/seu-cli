@@ -19,13 +19,13 @@ seu-cli --version
 
 ### 从 GitHub Releases 安装
 
-下载 `anbc_17-seu-cli-0.7.0.tgz`，在下载目录运行以下命令。[GitHub Release v0.7.0](https://github.com/xiaoan17/seu-cli/releases/tag/v0.7.0)
+下载 `anbc_17-seu-cli-0.8.0.tgz`，在下载目录运行以下命令。[GitHub Release v0.8.0](https://github.com/xiaoan17/seu-cli/releases/tag/v0.8.0)
 
 ```bash
-npm install -g ./anbc_17-seu-cli-0.7.0.tgz
+npm install -g ./anbc_17-seu-cli-0.8.0.tgz
 ```
 
-同时下载校验文件后，可运行 `shasum -a 256 -c anbc_17-seu-cli-0.7.0.tgz.sha256` 核对安装包。
+同时下载校验文件后，可运行 `shasum -a 256 -c anbc_17-seu-cli-0.8.0.tgz.sha256` 核对安装包。
 
 ### 给 Agent 的安装与使用 Prompt
 

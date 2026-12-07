@@ -1,6 +1,6 @@
 {
   "name": "@anbc_17/seu-cli",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Southeast University campus services CLI for macOS",
   "bin": {
     "seu-cli": "bin/seu-cli.cjs",
