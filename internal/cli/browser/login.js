@@ -1,16 +1,13 @@
 // 统一认证登录、只读会话检查、收掉任务空间。
-// 自包含：只用 ego-browser nodejs 运行时提供的全局函数，不引用 campus.js。
+// 由 Go 侧拼在 campus.js 之后交给 ego-browser nodejs 执行：登录判定（signOnView / atLogin）、
+// 单点登录时限（signOnTimeout / signOnSettle / signOnPoll）、认证域名（authHosts）、
+// 任务空间状态机（findSpace / decideSpace）、进度上报（announce）和结果输出（emit）
+// 全部复用 campus.js 的共享实现，这里只留登录/会话/收尾自己的流程。
 // input.action: "login"（交给用户登录）| "auto"（钥匙串凭据自动登录）| "session"（只读检查）| "logout"（收掉空间）
 // 口令只在页面里填写：不写标准输出、不进命令行参数、不进日志。
 
 const childProcess = await import("node:child_process");
 
-const emit = value => console.log("SEU_CLI_RESULT " + JSON.stringify(value));
-// 任务空间一拿到就报给 Go 侧：进程被超时杀掉时，只有本次新建的空间才会被收掉。
-const announce = (task, newSpace) =>
-  console.log("SEU_CLI_PROGRESS " + JSON.stringify({ space: task.spaceId, new_space: !!newSpace }));
-
-const authHosts = ["auth.seu.edu.cn", "newids.seu.edu.cn", "ids.seu.edu.cn"];
 const loginUrl = "https://auth.seu.edu.cn/dist/#/dist/main/login?service=https%3A%2F%2Fi.seu.edu.cn%2Flogin";
 const probeUrl = "https://i.seu.edu.cn/";
 const accountSelector = 'input[placeholder="一卡通号/唯一ID"]';
@@ -20,11 +17,6 @@ const submitSelector = 'button:has-text("登 录")';
 const spaceName = input.name || "东南大学统一认证登录";
 // seu-cli 自己建的校园空间都以这个前缀命名：只读检查和收尾只碰这些空间。
 const campusSpacePrefix = "东南大学";
-// 单点登录自动跳转最长等这么久；途中地址一直在变就继续等。
-const signOnTimeout = 15000;
-// 认证页或带 ticket 的落地页上，地址连续这么久没再变，才认定它停住了。
-const signOnSettle = 3000;
-const signOnPoll = 100;
 
 // 口令只存在这个数组里，用来把任何意外带出来的文本抹掉。
 const secrets = [];
@@ -32,49 +24,7 @@ const scrub = text => secrets
   .reduce((out, secret) => (secret ? out.split(secret).join("[redacted]") : out), String(text ?? ""))
   .slice(0, 200);
 
-// 认证域名上出现可见输入框，或本校页面上出现可见密码框，才是等用户操作的登录页。
-// 统一认证会话仍有效时，子站的首次访问会自己走完「认证页 → 带 ticket 的落地页 → 目标页」。
-// 函数体自包含（Ego page.evaluate 不传闭包），hosts 由调用方传入。
-function signOnView(hosts) {
-  const inputs = [...document.querySelectorAll('input:not([type="hidden"])')]
-    .filter(field => field.getClientRects().length > 0);
-  const href = location.href;
-  const loaded = document.readyState === "complete";
-  if (hosts.includes(location.hostname)) return { login: true, passing: inputs.length === 0, href, loaded };
-  if (location.hostname.endsWith(".seu.edu.cn") && inputs.some(field => field.type === "password")) {
-    return { login: true, passing: false, href, loaded };
-  }
-  const ticket = new URLSearchParams(location.search).has("ticket") || /ticket=/.test(location.hash);
-  return { login: false, passing: ticket, href, loaded };
-}
-
-// 等单点登录的自动跳转走完再下结论：只有停在登录页不动才是真的需要登录。
-async function atLogin(page, timeout = signOnTimeout) {
-  const deadline = Date.now() + timeout;
-  let passing = false;
-  let href = null;
-  let stillSince = Date.now();
-  for (;;) {
-    const view = await page.evaluate(signOnView, authHosts).catch(() => null);
-    if (!view) {
-      if (!passing) return false;
-    } else if (!view.passing) {
-      return view.login;
-    } else {
-      passing = true;
-      if (view.href !== href || !view.loaded) {
-        href = view.href;
-        stillSince = Date.now();
-      } else if (Date.now() - stillSince >= signOnSettle) {
-        return view.login;
-      }
-    }
-    if (Date.now() >= deadline) return !!view?.login;
-    await new Promise(resolve => setTimeout(resolve, signOnPoll));
-  }
-}
-
-// 自包含：认证域名和本校域名之外一律不算已登录。
+// 自包含（page.evaluate / waitForFunction 不传闭包，所以不能引用 authHosts）：认证域名和本校域名之外一律不算已登录。
 function loggedIn() {
   const auth = ["auth.seu.edu.cn", "newids.seu.edu.cn", "ids.seu.edu.cn"];
   if (auth.includes(location.hostname)) return false;
@@ -103,6 +53,10 @@ function pageText() {
   return (document.body && document.body.innerText) || "";
 }
 
+// session / logout 只读：只看空间归谁，不新建、不接管、不认领。
+// decideSpace 的动作（create / takeover / claim / reuse）是给要动空间的命令用的，
+// 而且它给出的 blocked 状态名（login_pending / resume_required）不是只读路径要报的那两个，
+// 所以这两条路径只复用 campus.js 的 findSpace，所有权仍由这三个谓词自己判。
 const isHandedOff = space => space?.ownership === "agentDelegatedToUser";
 const isUserOwned = space => space?.ownership === "user";
 const isOurs = space => !isHandedOff(space) && !isUserOwned(space);
@@ -170,30 +124,32 @@ function readKeychain(service) {
 }
 
 // 登录空间：指定 --space 时必须是本命令自己的空间；新建或复用都只碰自己拥有的空间。
+// 匹配与所有权判定都交给 campus.js 的 findSpace + decideSpace，但 emit 出去的状态名、
+// reason、hint 仍是本命令自己的：missingState 传 space_unavailable，错名空间额外报 wrong_space。
 async function openLoginTask() {
   const spaces = await listTaskSpaces();
-  const existing = input.space
-    ? spaces.find(space => space.id === input.space)
-    : spaces.find(space => space.name === spaceName);
-  if (input.space && !existing) {
-    return { state: "space_unavailable", reason: "space_missing", space: input.space };
+  const existing = findSpace(spaces, spaceName, input.space);
+  const decision = decideSpace(existing, {
+    name: spaceName, space: input.space, resume: input.resume, missingState: "space_unavailable",
+  });
+  if (decision.action === "missing") {
+    return existing
+      ? { state: decision.state, reason: "wrong_space", space: decision.space, name: existing.name }
+      : { state: decision.state, reason: "space_missing", space: decision.space };
   }
-  if (existing && existing.name !== spaceName) {
-    return { state: "space_unavailable", reason: "wrong_space", space: existing.id, name: existing.name };
-  }
-  if (existing && !isOurs(existing) && !input.resume) {
+  if (decision.action === "blocked") {
     // 已经交给用户的空间不能再抢：用户在登录中，抢走会打断他。
     return {
-      state: isHandedOff(existing) ? "login_pending" : "resume_required",
-      space: existing.id,
-      hint: "用户完成登录后，用 --space " + existing.id + " --resume 继续。",
+      state: decision.state,
+      space: decision.space,
+      hint: "用户完成登录后，用 --space " + decision.space + " --resume 继续。",
     };
   }
-  const task = !existing ? await taskSpace(spaceName)
-    : isHandedOff(existing) ? await takeOverTaskSpace(existing.id)
-    : isUserOwned(existing) ? await claimTaskSpace(existing.id)
-    : await taskSpace(existing.id);
-  announce(task, !existing);
+  const task = decision.action === "create" ? await taskSpace(spaceName)
+    : decision.action === "takeover" ? await takeOverTaskSpace(decision.space)
+    : decision.action === "claim" ? await claimTaskSpace(decision.space)
+    : await taskSpace(decision.space);
+  announce(task, decision.newSpace);
   return { task };
 }
 
@@ -310,7 +266,7 @@ async function sessionOutcome() {
   const spaces = await listTaskSpaces();
   let target;
   if (input.space) {
-    target = spaces.find(space => space.id === input.space) ?? null;
+    target = findSpace(spaces, spaceName, input.space);
     if (!target) return { state: "space_unavailable", reason: "space_missing", space: input.space };
   } else {
     const ours = spaces.filter(space => String(space.name ?? "").startsWith(campusSpacePrefix));
@@ -366,7 +322,7 @@ async function logoutOutcome() {
   const spaces = await listTaskSpaces();
   let targets;
   if (input.space) {
-    const target = spaces.find(space => space.id === input.space);
+    const target = findSpace(spaces, spaceName, input.space);
     if (!target) return { state: "space_unavailable", reason: "space_missing", space: input.space };
     if (!String(target.name ?? "").startsWith(campusSpacePrefix)) {
       return { state: "space_unavailable", reason: "foreign_space", space: target.id, name: target.name };
