@@ -143,6 +143,32 @@ seu-cli finance invoices --page-size 5
 
 状态取值：`ok`、`no_paid_records`、`no_invoices`、`partial`，以及失败时的 `login_required`（含 `store_missing`/`signon_page`/`http_401`/`code_401` 四种原因）、`service_suspended`、`token_unverified`、`endpoint_missing`、`endpoint_not_allowed`、`response_unverified`、`structure_unverified`、`fields_unverified`、`unverified`、`finance_space_missing`、`finance_tab_ambiguous`、`browser_error`。只有 `ok` 的退出码是 0；接口返回空列表只有在服务端自己的 `count`/`total` 也是 0 时才接受，否则报 `structure_unverified`，**不会把解析失败当成「没有记录」**。
 
+## 财务处综合信息平台（报销与经费，只读）
+
+```bash
+seu-cli finance reimbursements
+seu-cli finance projects
+```
+
+这两个命令读的是**财务处综合信息平台**（上海复翼，`caiwuchujf.seu.edu.cn`），和上面的缴费平台是两个系统。统一认证直接可进，不需要平台自带密码。
+
+| 命令 | 返回内容 |
+| --- | --- |
+| `finance reimbursements` | 「报销单管理」的报销单列表：报销单号、业务大类、项目号、填写日期、摘要、总金额、状态、实际报销人、打印标识 |
+| `finance projects` | 「经费负责人查询」的经费项目余额：项目代码、项目名称、负责人、年初数、本年收入/预算、本年支出、本年调整、项目余额、冻结数、可用余额、创建时间、操作 |
+
+**边界**：只切换平台自己的菜单、只读表格。不点任何按钮、不填任何输入框、不发任何表单数据；报销、预约、审批、冲销、酬金申报都由本人在平台完成。脚本里有守卫测试断言写操作调用与按钮字样一个都不出现。
+
+**如实标注的部分**：
+
+- 页面上被隐藏的列（例如报销单的预约日期／预约时间／预约窗口／业务类型、经费的预算执行率／执行比例／备注）**不出值**，列在 `skipped_columns` 里；其余列照常输出。
+- 合计行不是数据行。主表没有数据行时按「无数据行」判空（`empty_marker_kind: no_data_rows`），并等满 20 秒确认不是数据还没到；有行却全是空格子仍然报 `structure_unverified`。
+- 金额单位、分页语义、状态列取值范围都未实测，按页面原值输出。
+- `finance reimbursements --history`（历史报销单）与 `finance remuneration`（分批发放酬金查询）目前会报 `menu_target_unverified` / `menu_item_not_found`：这两个菜单的地址写在页面脚本属性里，只读边界内不执行处理脚本，所以**酬金发放查询尚未覆盖**。
+- 经费页需要先点「查询」才出数据的情况无法在只读边界内验证；当前账号实测为「无经费项目」。
+
+状态取值：`ok`（退出码 0）、`no_records`，以及失败时的 `login_required`、`menu_function_missing`、`menu_switch_failed`、`menu_item_not_found`、`menu_item_ambiguous`、`menu_target_unverified`、`frame_unreadable`、`frame_not_loaded`、`table_not_found`、`columns_unverified`、`structure_unverified`（含 `cell_count_mismatch`、`empty_without_marker`、`frozen_columns_unverified`、`ambiguous_header_sets`、`ambiguous_body_tables` 等原因）、`unverified`、`reimburse_space_missing`、`reimburse_tab_ambiguous`、`browser_error`、`browser_timeout`。
+
 ## 公开通知与讲座
 
 `notices` 读的是学校各部门的**公开**列表页，不需要校园登录，也不碰门户会话：教务、研究生院、学院、总务、保卫、图书馆等通知和讲座预告都在这里。

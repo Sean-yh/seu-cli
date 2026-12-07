@@ -403,12 +403,25 @@
   },
   {
     "area": "finance",
-    "name": "财务查询（报销与酬金）",
-    "entry": "财务处综合信息平台 → 财务查询",
+    "name": "财务查询（报销单与经费余额）",
+    "entry": "财务处综合信息平台 → 预约报销（报销单管理）、财务查询（经费负责人查询）",
+    "evidence": "cli_read",
+    "read": "本人报销单列表与状态、经费项目余额可读。金额按页面原值输出，单位未实测；只读当前页，分页语义未实测。",
+    "confirmation": "报销、预约与经费调整的提交和审批由本人在平台完成。",
+    "commands": [
+      "seu-cli finance reimbursements",
+      "seu-cli finance projects"
+    ],
+    "source": "https://caiwuchujf.seu.edu.cn/WFManager/home2.jsp"
+  },
+  {
+    "area": "finance",
+    "name": "酬金发放查询",
+    "entry": "财务处综合信息平台 → 智能报销 → fpffcj_分批发放酬金查询；预约报销左侧亦有「酬金发放名单」",
     "evidence": "entry_seen",
-    "read": "统一认证可直接进入平台首页，菜单可见「财务查询」。报销进度、借款与酬金发放等查询入口已见，CLI 尚未覆盖。",
-    "prepare": "可协助整理报销或酬金材料清单。",
-    "confirmation": "报销、预约与酬金发放的提交和审批由本人在平台完成。",
+    "read": "入口已见。该菜单的地址写在页面脚本属性里，只读边界内不执行处理脚本，CLI 尚未覆盖。",
+    "prepare": "可协助整理酬金发放材料清单。",
+    "confirmation": "酬金申报、发放与审批由本人在平台完成。",
     "source": "https://caiwuchujf.seu.edu.cn/WFManager/home2.jsp"
   },
   {
