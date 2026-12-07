@@ -25,7 +25,7 @@ type catalogService struct {
 }
 
 func addCatalog(root *cobra.Command, commands *registry) {
-	const areas = "academic、library、administration、identity"
+	const areas = "academic、library、administration、identity、finance"
 	cmd := &cobra.Command{
 		Use:   "catalog [keyword]",
 		Short: "查询已盘点的校园服务、验证范围和办理条件",
@@ -35,7 +35,7 @@ func addCatalog(root *cobra.Command, commands *registry) {
 	cmd.Flags().StringVar(&area, "area", "", "按领域筛选（"+areas+"）")
 	cmd.PreRunE = func(*cobra.Command, []string) error {
 		switch area {
-		case "", "academic", "library", "administration", "identity":
+		case "", "academic", "library", "administration", "identity", "finance":
 			return nil
 		default:
 			return fmt.Errorf("--area 必须为 %s", areas)

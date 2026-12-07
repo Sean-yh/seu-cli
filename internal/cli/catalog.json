@@ -376,5 +376,48 @@
     "prepare": "可协助定位入口和梳理科研任务。",
     "confirmation": "本人确认平台登录、材料上传和任何资源开通。",
     "source": "https://i.seu.edu.cn/"
+  },
+  {
+    "area": "finance",
+    "name": "缴费查询",
+    "entry": "财务处缴费平台 → 缴费查询（门户应用中心「学生缴费」亦可进入）",
+    "evidence": "cli_read",
+    "read": "本人欠费部门汇总、缴费项目的应缴与已缴金额、已缴记录可读。金额按接口原值输出，单位未实测。",
+    "confirmation": "缴费与支付由本人在平台页面完成，CLI 不提交任何支付请求。",
+    "commands": [
+      "seu-cli finance bills"
+    ],
+    "source": "https://caiwuchu.seu.edu.cn/payment/"
+  },
+  {
+    "area": "finance",
+    "name": "电子票据",
+    "entry": "财务处缴费平台 → 我的票据",
+    "evidence": "cli_read",
+    "read": "本人票据号码、票据代码、开票日期、金额与 PDF 链接可读。只给链接，不下载、不落盘。",
+    "confirmation": "开票申请与票据下载由本人在平台页面完成。",
+    "commands": [
+      "seu-cli finance invoices"
+    ],
+    "source": "https://caiwuchu.seu.edu.cn/payment/"
+  },
+  {
+    "area": "finance",
+    "name": "财务查询（报销与酬金）",
+    "entry": "财务处综合信息平台 → 财务查询",
+    "evidence": "entry_seen",
+    "read": "统一认证可直接进入平台首页，菜单可见「财务查询」。报销进度、借款与酬金发放等查询入口已见，CLI 尚未覆盖。",
+    "prepare": "可协助整理报销或酬金材料清单。",
+    "confirmation": "报销、预约与酬金发放的提交和审批由本人在平台完成。",
+    "source": "https://caiwuchujf.seu.edu.cn/WFManager/home2.jsp"
+  },
+  {
+    "area": "finance",
+    "name": "网上报销（预约报销／智能报销）",
+    "entry": "财务处综合信息平台 → 预约报销、智能报销",
+    "evidence": "entry_seen",
+    "read": "入口已见，属于提交类业务。CLI 不提供提交、撤销或修改。",
+    "confirmation": "单据填写、提交与审批由本人在平台完成。",
+    "source": "https://caiwuchujf.seu.edu.cn/WFManager/home2.jsp"
   }
 ]
