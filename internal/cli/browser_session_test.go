@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -125,5 +127,64 @@ func TestBrowserSessionPreservesPreRunE(t *testing.T) {
 	cmd.SetArgs([]string{"--resume", "--space", "8", "invalid-date"})
 	if err := cmd.Execute(); !errors.Is(err, wantErr) || hookCalls != 1 {
 		t.Fatalf("valid session: error = %v, existing PreRunE called %d times", err, hookCalls)
+	}
+}
+
+// 单点登录时限的覆盖项只在设了环境变量时才进 input；没设时输入 JSON 一个字节都不能变。
+func TestBrowserSessionSignOnOverrides(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		env    map[string]string
+		signOn any
+		absent bool
+	}{
+		{"nothing set", nil, nil, true},
+		{"one variable", map[string]string{"SEU_CLI_SIGNON_SETTLE": "5000"},
+			map[string]any{"settle": float64(5000)}, false},
+		{"every variable", map[string]string{
+			"SEU_CLI_SIGNON_TIMEOUT": "20000",
+			"SEU_CLI_SIGNON_SETTLE":  "5000",
+			"SEU_CLI_SIGNON_POLL":    "250",
+		}, map[string]any{"timeout": float64(20000), "settle": float64(5000), "poll": float64(250)}, false},
+		{"junk is ignored", map[string]string{
+			"SEU_CLI_SIGNON_TIMEOUT": "abc",
+			"SEU_CLI_SIGNON_SETTLE":  "-5",
+			"SEU_CLI_SIGNON_POLL":    "",
+		}, nil, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			calls := stubSessionBrowser(t)
+			for name, value := range test.env {
+				t.Setenv(name, value)
+			}
+			if reply := readResult(t, 0, "balance"); reply["state"] != "ok" {
+				t.Fatal(reply)
+			}
+			raw, err := os.ReadFile(calls)
+			if err != nil {
+				t.Fatal(err)
+			}
+			line, ok := strings.CutPrefix(strings.TrimSpace(string(raw)), "const input = ")
+			if !ok {
+				t.Fatalf("unexpected browser input %q", raw)
+			}
+			var input object
+			if err := json.Unmarshal([]byte(strings.TrimSuffix(line, ";")), &input); err != nil {
+				t.Fatalf("decode %q: %v", line, err)
+			}
+			if input["account"] != "all" || input["resume"] != false || input["space"] != nil {
+				t.Fatalf("the existing input changed: %v", input)
+			}
+			signOn, present := input["signon"]
+			if test.absent {
+				if present {
+					t.Fatalf("want no signon field, got %v", signOn)
+				}
+				return
+			}
+			if !reflect.DeepEqual(signOn, test.signOn) {
+				t.Fatalf("signon = %v, want %v", signOn, test.signOn)
+			}
+		})
 	}
 }

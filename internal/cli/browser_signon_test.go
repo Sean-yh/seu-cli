@@ -9,11 +9,17 @@ import (
 
 // Synthetic pages only: each step is what one look at the page finds.
 const signOnFixture = `
-const input = { space: null, resume: false };
+const input = { space: null, resume: false, ...SIGNON_OVERRIDE };
 let location = null;
 let document = null;
 const auth = { host: "auth.seu.edu.cn", path: "/dist/" };
 const form = { host: "auth.seu.edu.cn", path: "/dist/", inputs: ["text", "password"] };
+// 统一认证的三个域名都要认：任何一个上停住都是登录页，任何一个上的路过都不算。
+const newIds = { host: "newids.seu.edu.cn", path: "/cas/login" };
+const newIdsForm = { host: "newids.seu.edu.cn", path: "/cas/login", inputs: ["text", "password"] };
+const ids = { host: "ids.seu.edu.cn", path: "/authserver/login" };
+const idsForm = { host: "ids.seu.edu.cn", path: "/authserver/login", inputs: ["text"] };
+const idsHidden = { host: "ids.seu.edu.cn", path: "/authserver/login", inputs: [{ type: "hidden" }] };
 // 隐藏域：认证页上很常见（CSRF 之类），不能算作需要用户输入的登录表单。
 const hiddenField = { host: "auth.seu.edu.cn", path: "/dist/", inputs: [{ type: "hidden" }] };
 // 存在但没有渲染出来的输入框，同样不算登录表单。
@@ -57,12 +63,18 @@ function pageOf(steps) {
 
 func signOnScript(t *testing.T, scenario string) object {
 	t.Helper()
+	return signOnScriptWith(t, "{}", scenario)
+}
+
+// signOn 是要写进 input.signon 的覆盖项（JSON 文本），缺省不覆盖。
+func signOnScriptWith(t *testing.T, signOn string, scenario string) object {
+	t.Helper()
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node is needed to run the embedded browser script")
 	}
 	cmd := exec.Command(node, "--input-type=module")
-	cmd.Stdin = strings.NewReader(signOnFixture + campusBrowser + "\n" + scenario)
+	cmd.Stdin = strings.NewReader(strings.Replace(signOnFixture, "SIGNON_OVERRIDE", signOn, 1) + campusBrowser + "\n" + scenario)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("browser script: %v\n%s", err, output)
@@ -93,9 +105,13 @@ console.log(JSON.stringify({ login, looks: page.looks }));
 	}{
 		{"ordinary page", `[target]`, "1000", false, 1},
 		{"login form", `[form]`, "1000", true, 1},
+		{"newids login form", `[newIdsForm]`, "1000", true, 1},
+		{"ids login form", `[idsForm]`, "1000", true, 1},
 		{"password box on a campus page", `[{ host: "ehall.seu.edu.cn", inputs: ["password"] }]`, "1000", true, 1},
 		{"password box elsewhere", `[{ host: "example.com", inputs: ["password"] }]`, "1000", false, 1},
 		{"passes through by itself", `[auth, auth, landing, target]`, "1000", false, 4},
+		{"passes through newids then ids", `[newIds, ids, landing, target]`, "1000", false, 4},
+		{"ids hidden field while passing through", `[idsHidden, landing, target]`, "1000", false, 3},
 		{"document replaced on the way", `[auth, unreadable, landing, target]`, "1000", false, 4},
 		{"form appears after a moment", `[auth, form]`, "1000", true, 2},
 		{"unreadable page", `[unreadable]`, "1000", false, 1},
@@ -124,8 +140,10 @@ console.log(JSON.stringify({ login, looks: page.looks }));
 	}
 	// A sign-on page that never moves on is a login page even without a form
 	// (a QR code, for example); a ticket that never clears is not. Neither may
-	// be decided on the first look.
-	for name, want := range map[string]bool{`[auth]`: true, `[landing]`: false} {
+	// be decided on the first look. Every sign-on domain must behave the same.
+	for name, want := range map[string]bool{
+		`[auth]`: true, `[newIds]`: true, `[ids]`: true, `[landing]`: false,
+	} {
 		reply := signOnScript(t, strings.ReplaceAll(strings.ReplaceAll(probe, "STEPS", name), "TIMEOUT", "400"))
 		if reply["login"] != want || reply["looks"].(float64) < 3 {
 			t.Fatalf("%s: want login %v after waiting, got %v", name, want, reply)
@@ -154,5 +172,85 @@ console.log(JSON.stringify({ login }));
 `)
 	if stuck["login"] != true {
 		t.Fatalf("open must report a login page it stopped on: %v", stuck)
+	}
+}
+
+// 三个时限必须能由 input.signon 覆盖，缺省值保持历史行为；脏值回落到缺省，
+// 不能因为一个 null 或负数把等待变成死循环或误判。
+func TestSignOnTimingOverrides(t *testing.T) {
+	const probe = `console.log(JSON.stringify({ timeout: signOnTimeout, settle: signOnSettle, poll: signOnPoll }));`
+	defaults := object{"timeout": float64(15000), "settle": float64(3000), "poll": float64(100)}
+	for _, test := range []struct {
+		name   string
+		signOn string
+		want   object
+	}{
+		{"no override", `{}`, defaults},
+		{"one field", `{"signon":{"settle":5000}}`,
+			object{"timeout": float64(15000), "settle": float64(5000), "poll": float64(100)}},
+		{"every field", `{"signon":{"timeout":20000,"settle":5000,"poll":250}}`,
+			object{"timeout": float64(20000), "settle": float64(5000), "poll": float64(250)}},
+		{"numeric strings", `{"signon":{"timeout":"2500","settle":"750","poll":"25"}}`,
+			object{"timeout": float64(2500), "settle": float64(750), "poll": float64(25)}},
+		{"junk falls back", `{"signon":{"timeout":null,"settle":"abc","poll":-5}}`, defaults},
+		{"unknown fields are ignored", `{"signon":{"timeout":800,"hosts":["example.com"]}}`,
+			object{"timeout": float64(800), "settle": float64(3000), "poll": float64(100)}},
+		{"signon is not an object", `{"signon":null}`, defaults},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			reply := signOnScriptWith(t, test.signOn, probe)
+			for _, key := range []string{"timeout", "settle", "poll"} {
+				if reply[key] != test.want[key] {
+					t.Fatalf("%s = %v, want %v", key, reply[key], test.want[key])
+				}
+			}
+		})
+	}
+}
+
+// 覆盖项要真的改变判定：settle 决定「停住多久才算停」，timeout 决定「最多等多久」。
+func TestSignOnTimingDrivesAtLogin(t *testing.T) {
+	const probe = `
+const page = pageOf(STEPS);
+const started = Date.now();
+const login = await atLogin(page);
+console.log(JSON.stringify({ login, looks: page.looks, waited: Date.now() - started }));
+`
+	for _, test := range []struct {
+		name      string
+		signOn    string
+		steps     string
+		login     bool
+		looks     float64
+		minLook   float64
+		maxWaited float64
+	}{
+		// settle=0：地址只要有一轮没变就算停住，不必等满缺省的 3 秒。
+		{"settle zero stops at once", `{"signon":{"timeout":2000,"settle":0}}`, `[auth]`, true, 2, 0, 0},
+		// 缺省 settle：同样的一页永远等不到「停住」，只能等到超时如实报告。
+		{"default settle waits out the timeout", `{"signon":{"timeout":300}}`, `[auth]`, true, 0, 3, 0},
+		// timeout 覆盖后 atLogin 不带参数也按覆盖值收手，而不是缺省的 15 秒。
+		{"timeout override ends the wait", `{"signon":{"timeout":200,"poll":50}}`, `[auth]`, true, 0, 2, 5000},
+		// poll 只影响轮询节奏，不改变结论。
+		{"poll override keeps the passthrough", `{"signon":{"timeout":2000,"poll":0}}`, `[auth, landing, target]`, false, 3, 0, 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			scenario := strings.ReplaceAll(probe, "STEPS", test.steps)
+			reply := signOnScriptWith(t, test.signOn, scenario)
+			looks, _ := reply["looks"].(float64)
+			waited, _ := reply["waited"].(float64)
+			if reply["login"] != test.login {
+				t.Fatalf("want login %v, got %v", test.login, reply)
+			}
+			if test.looks > 0 && looks != test.looks {
+				t.Fatalf("want %v looks, got %v", test.looks, reply)
+			}
+			if test.minLook > 0 && looks < test.minLook {
+				t.Fatalf("want at least %v looks, got %v", test.minLook, reply)
+			}
+			if test.maxWaited > 0 && waited > test.maxWaited {
+				t.Fatalf("waited %vms, want at most %vms: %v", waited, test.maxWaited, reply)
+			}
+		})
 	}
 }

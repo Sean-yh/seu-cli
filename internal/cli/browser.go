@@ -87,6 +87,35 @@ func (s sessionFlags) input(cmd *cobra.Command) object {
 	return object{"space": space, "resume": s.resume}
 }
 
+// 单点登录时限的覆盖项（毫秒），来自环境变量，供 campus.js 的 input.signon 使用。
+// 一个都没设（或都是脏值）时返回 nil：脚本用内置缺省值，传给浏览器的输入也跟以前一样。
+func signOnOverrides() object {
+	overrides := object{}
+	for key, name := range map[string]string{
+		"timeout": "SEU_CLI_SIGNON_TIMEOUT",
+		"settle":  "SEU_CLI_SIGNON_SETTLE",
+		"poll":    "SEU_CLI_SIGNON_POLL",
+	} {
+		if value, err := strconv.Atoi(strings.TrimSpace(os.Getenv(name))); err == nil && value >= 0 {
+			overrides[key] = value
+		}
+	}
+	if len(overrides) == 0 {
+		return nil
+	}
+	return overrides
+}
+
+// withSignOn 复制一份输入再挂上 signon，不改动调用方手里的 map。
+func withSignOn(input object, signOn object) object {
+	merged := make(object, len(input)+1)
+	for key, value := range input {
+		merged[key] = value
+	}
+	merged["signon"] = signOn
+	return merged
+}
+
 func browserExecutable() (string, error) {
 	if path, err := exec.LookPath("ego-browser"); err == nil {
 		return path, nil
@@ -111,6 +140,9 @@ func callBrowser(ctx context.Context, script string, input object, timeout time.
 	path, err := browserExecutable()
 	if err != nil {
 		return nil, err
+	}
+	if signOn := signOnOverrides(); signOn != nil {
+		input = withSignOn(input, signOn)
 	}
 	encoded, err := json.Marshal(input)
 	if err != nil {
