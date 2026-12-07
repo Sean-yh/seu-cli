@@ -19,13 +19,13 @@ seu-cli --version
 
 ### 从 GitHub Releases 安装
 
-下载 `anbc_17-seu-cli-0.6.0.tgz`，在下载目录运行以下命令。[GitHub Release v0.6.0](https://github.com/xiaoan17/seu-cli/releases/tag/v0.6.0)
+下载 `anbc_17-seu-cli-0.6.1.tgz`，在下载目录运行以下命令。[GitHub Release v0.6.1](https://github.com/xiaoan17/seu-cli/releases/tag/v0.6.1)
 
 ```bash
-npm install -g ./anbc_17-seu-cli-0.6.0.tgz
+npm install -g ./anbc_17-seu-cli-0.6.1.tgz
 ```
 
-同时下载校验文件后，可运行 `shasum -a 256 -c anbc_17-seu-cli-0.6.0.tgz.sha256` 核对安装包。
+同时下载校验文件后，可运行 `shasum -a 256 -c anbc_17-seu-cli-0.6.1.tgz.sha256` 核对安装包。
 
 ### 给 Agent 的安装与使用 Prompt
 
@@ -123,6 +123,8 @@ seu-cli catalog 研修间
 - `catalog` 是包内的服务盘点，支持 `academic`、`library`、`administration`、`identity` 四个领域。记录中的 `cli_read` 表示已有只读命令，`form_seen` 表示已查看表单，`entry_seen` 表示已确认入口。查询范围和办理条件见 `read`、`prepare` 和 `confirmation`。
 
 业务命令向标准输出写入一个 JSON 对象。退出码 `0` 表示成功，`1` 表示业务操作失败或尚未完成，`2` 表示参数用法错误。参数错误的诊断写入标准错误。调用方可结合结果的 `state` 判断是否需要补充登录或处理其他业务状态。
+
+超时也返回 JSON：`state` 为 `browser_timeout`，`timeout_ms` 是本次等待的时长，退出码 `1`。本次新建的任务空间会被自动收掉；如果你用 `--space` 指定了已有空间，它会原样保留，可以稍后重试。
 
 ## 本地构建
 
