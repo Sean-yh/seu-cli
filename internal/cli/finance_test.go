@@ -751,7 +751,9 @@ func TestFinanceSchema(t *testing.T) {
 		}
 		paths = append(paths, path[1].(string))
 	}
-	if len(paths) != 2 || paths[0] != "bills" || paths[1] != "invoices" {
+	// finance 组现在有五个只读子命令：缴费平台两个 + 综合信息平台三个。
+	if len(paths) != 5 || paths[0] != "bills" || paths[1] != "invoices" ||
+		paths[2] != "reimbursements" || paths[3] != "remuneration" || paths[4] != "projects" {
 		t.Fatalf("unexpected commands: %v", paths)
 	}
 	for _, command := range []string{"bills", "invoices"} {

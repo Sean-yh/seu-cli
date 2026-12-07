@@ -1,0 +1,636 @@
+// 财务处综合信息平台（上海复翼）报销、酬金与经费余额只读查询。
+// 这个系统是老式 JSP + jqGrid：没有 JSON 接口，数据在同源 iframe 的 DOM 里。
+// 本脚本只做两件事：切换平台自己的菜单、读 iframe 里的表格。
+// 硬性边界：不点击任何按钮、不填写任何输入框、不发送任何表单数据、不下载任何附件。
+// 顶层框架页上常驻的那个表单（含若干输入框与按钮）一律不碰、不填、不点。
+
+const reimburseSpace = "东南大学财务处综合信息查询";
+const reimburseOrigin = "https://caiwuchujf.seu.edu.cn";
+const reimburseEntryPath = "/WFManager/home2.jsp";
+const reimburseEntry = reimburseOrigin + reimburseEntryPath;
+// 平台顶层框架页用它切菜单；本脚本只调用它，不自己拼地址、不自己发请求。
+const reimburseMenuFunction = "navToPrj";
+const reimbursePollMs = 300;
+const reimburseWaitMs = 20000;
+
+// 允许出现的菜单 code 与它们各自加载的框架页地址。
+const reimburseViews = Object.freeze({
+  reimbursements: {
+    code: "WF_YB6",
+    frame_path: "/WF_YB6/main2.jsp",
+    menu_label: null,
+    function_select: null,
+    year_select: null,
+    columns: [
+      ["报销单号", "bill_no"],
+      ["业务大类", "business_category"],
+      ["项目号", "project_no"],
+      ["填写日期", "filled_on"],
+      ["摘要", "summary"],
+      ["总金额", "total_amount"],
+      ["状态", "status"],
+      ["实际报销人", "actual_reimburser"],
+      ["预约日期", "appointment_date"],
+      ["预约时间", "appointment_time"],
+      ["预约窗口", "appointment_window"],
+      ["打印标识", "print_flag"],
+      ["业务类型", "business_type"],
+    ],
+  },
+  reimbursements_history: {
+    code: "WF_YB6",
+    frame_path: "/WF_YB6/main2.jsp",
+    menu_label: "历史报销单",
+    function_select: null,
+    year_select: null,
+    columns: null,
+  },
+  remuneration: {
+    code: "YBX",
+    frame_path: "/YBX/main2.jsp",
+    menu_label: "fpffcj_分批发放酬金查询",
+    function_select: null,
+    year_select: null,
+    columns: null,
+  },
+  projects: {
+    code: "WF_CWBS",
+    frame_path: "/WF_CWBS/main2.jsp",
+    menu_label: null,
+    function_select: "formWF_CWBS_5861_d-funcno",
+    year_select: "formWF_CWBS_5861_d-year",
+    columns: [
+      ["项目代码", "project_code"],
+      ["项目名称", "project_name"],
+      ["负责人", "owner"],
+      ["年初数", "opening_balance"],
+      ["本年收入/预算", "annual_income_budget"],
+      ["本年支出", "annual_expense"],
+      ["本年调整", "annual_adjustment"],
+      ["预算执行率", "budget_execution_rate"],
+      ["项目余额", "project_balance"],
+      ["冻结数", "frozen_amount"],
+      ["可用余额", "available_balance"],
+      ["执行比例（%）", "execution_ratio_percent"],
+      ["执行数占比（%）", "execution_share_percent"],
+      ["创建时间", "created_at"],
+      ["操作", "operation"],
+      ["实际可用数", "actual_available"],
+      ["备注", "remark"],
+    ],
+  },
+});
+
+// 顶层框架页上常驻的表单一律不碰。
+const reimburseSleep = () => new Promise(resolve => setTimeout(resolve, reimbursePollMs));
+
+function reimburseNotes(view) {
+  const notes = [
+    "只读：只切换平台菜单并读表格，不点击任何按钮，不填写任何输入框，不发送任何表单数据。",
+    "金额列按页面原值输出，单位未实测（可能是元），未做任何换算。",
+    "只读当前页：没有操作分页控件，分页语义未实测。",
+    "状态列的取值范围未实测：按页面原值输出。",
+  ];
+  if (view === "reimbursements") {
+    notes.push("「报销单管理」是 WF_YB6 框架页的缺省表格，列名来自页面探查；是否需要先选角色未实测。");
+    notes.push("报销单号、摘要、实际报销人等列可能含个人信息：按页面原值输出，不做脱敏。");
+  }
+  if (view === "reimbursements_history") {
+    notes.push("「历史报销单」的表格列从未实测：只做结构核验，字段名按列序生成（col_<列序>）。");
+  }
+  if (view === "remuneration") {
+    notes.push("「fpffcj_分批发放酬金查询」的表格列、是否需要先选年度或发放计划均未实测：只做结构核验，字段名按列序生成。");
+    notes.push("若菜单项的地址不是可直接读取的 URL（href 为 javascript: 或为空），本命令不会调用它的处理脚本，直接报 unverified。");
+  }
+  if (view === "projects") {
+    notes.push("默认读「经费负责人查询」；--function 与 --year 只用于核对当前所选项，不切换（切换要发送表单数据，超出只读边界）。");
+    notes.push("是否含子项目、是否含零余额等筛选项同样只读不切换。");
+  }
+  return notes;
+}
+
+// 顶层框架页的现状：只看地址与菜单函数在不在，不看任何表单。
+// 函数体自包含（Ego page.evaluate 不传闭包）。
+function reimburseTopView(args) {
+  const originOk = location.origin === args.origin;
+  let menuFunction = false;
+  try { menuFunction = typeof globalThis[args.menuFunction] === "function"; } catch { menuFunction = false; }
+  let frames = 0;
+  try { frames = document.querySelectorAll("iframe").length; } catch { frames = 0; }
+  return { origin_ok: originOk, path: location.pathname, href_origin: location.origin, menu_function: menuFunction, frames };
+}
+
+// 调用平台自己的菜单函数切菜单。
+// 函数体自包含（Ego page.evaluate 不传闭包）。
+function reimburseMenuSwitch(args) {
+  let fn = null;
+  try { fn = typeof globalThis[args.menuFunction] === "function" ? globalThis[args.menuFunction] : null; } catch { fn = null; }
+  if (!fn) return { state: "menu_function_missing", name: args.menuFunction };
+  try { fn(args.code); } catch { return { state: "menu_switch_failed", reason: "exception" }; }
+  return { state: "ok", code: args.code };
+}
+
+// 在目标 frame 里找文字完全等于 label 的菜单链接，只读它的地址。
+// 地址不是可直接读取的 URL 时一律不调用任何处理脚本，报 unverified。
+// 函数体自包含（Ego page.evaluate 不传闭包）。
+function reimburseMenuTarget(args) {
+  const readText = node => {
+    let text = "";
+    try { text = node.textContent ?? ""; } catch { text = ""; }
+    return String(text).replace(/\s+/g, " ").trim();
+  };
+  let frames = [];
+  try { frames = [...document.querySelectorAll("iframe")]; } catch { return { state: "frame_not_loaded", reason: "top_unreadable" }; }
+  let doc = null;
+  for (const frame of frames) {
+    let inner = null;
+    try { inner = frame.contentDocument; } catch { inner = null; }
+    if (!inner) continue;
+    let path = "";
+    try { path = inner.location ? inner.location.pathname : ""; } catch { path = ""; }
+    if (path === args.framePath) { doc = inner; break; }
+  }
+  if (!doc) return { state: "frame_not_loaded", frame_path: args.framePath };
+  let anchors = [];
+  try { anchors = [...doc.querySelectorAll("a")]; } catch { anchors = []; }
+  const found = anchors.filter(anchor => readText(anchor) === args.label);
+  if (!found.length) return { state: "menu_item_not_found", label: args.label, anchors: anchors.length };
+  if (found.length > 1) return { state: "menu_item_ambiguous", label: args.label, matches: found.length };
+  let href = "";
+  try { href = String(found[0].getAttribute("href") ?? ""); } catch { href = ""; }
+  const trimmed = href.trim();
+  if (trimmed === "") return { state: "menu_target_unverified", label: args.label, reason: "href_empty" };
+  if (/^javascript:/i.test(trimmed)) {
+    return { state: "menu_target_unverified", label: args.label, reason: "href_not_a_url", href_kind: "javascript" };
+  }
+  if (trimmed === "#") return { state: "menu_target_unverified", label: args.label, reason: "href_not_a_url", href_kind: "hash" };
+  let url = null;
+  try { url = new URL(trimmed, doc.location ? doc.location.href : args.origin); } catch {
+    return { state: "menu_target_unverified", label: args.label, reason: "href_unparsable" };
+  }
+  if (url.origin !== args.origin) {
+    return { state: "menu_target_unverified", label: args.label, reason: "cross_origin", href_origin: url.origin };
+  }
+  if (!/\.jsp$/i.test(url.pathname)) {
+    return { state: "menu_target_unverified", label: args.label, reason: "not_a_jsp_page", path: url.pathname };
+  }
+  return {
+    state: "ok",
+    label: args.label,
+    url: url.href,
+    path: url.pathname,
+    query_keys: [...new Set([...url.searchParams.keys()])].sort(),
+  };
+}
+
+// 把承载 framePath 的那个 iframe 指向菜单项的地址：等同于菜单切换，不发送任何数据。
+// 函数体自包含（Ego page.evaluate 不传闭包）。
+function reimburseFrameNavigate(args) {
+  let frames = [];
+  try { frames = [...document.querySelectorAll("iframe")]; } catch { return { state: "frame_not_loaded", reason: "top_unreadable" }; }
+  for (const frame of frames) {
+    let inner = null;
+    try { inner = frame.contentDocument; } catch { inner = null; }
+    if (!inner) continue;
+    let path = "";
+    try { path = inner.location ? inner.location.pathname : ""; } catch { path = ""; }
+    if (path !== args.framePath) continue;
+    frame.src = args.url;
+    return { state: "ok", path: args.path };
+  }
+  return { state: "frame_not_loaded", frame_path: args.framePath };
+}
+
+// 读目标 frame 里的表格：表头映射成字段名，行数据按列对齐。
+// 空表必须带页面自己的空标记，否则一律按结构变了处理。
+// 函数体自包含（Ego page.evaluate 不传闭包）。
+function reimburseFrameView(args) {
+  const readText = node => {
+    let text = "";
+    try { text = node.textContent ?? ""; } catch { text = ""; }
+    return String(text).replace(/\s+/g, " ").trim();
+  };
+  if (location.origin !== args.origin) return { state: "origin_unverified", href_origin: location.origin };
+  let frames = [];
+  try { frames = [...document.querySelectorAll("iframe")]; } catch { return { state: "frame_unreadable", reason: "top_unreadable" }; }
+  const dir = args.framePath.slice(0, args.framePath.lastIndexOf("/") + 1);
+  let doc = null;
+  let blocked = 0;
+  let readable = 0;
+  for (const frame of frames) {
+    let src = "";
+    try { src = String(frame.getAttribute("src") ?? ""); } catch { src = ""; }
+    let inner = null;
+    try { inner = frame.contentDocument; } catch { inner = null; }
+    if (!inner) {
+      if (src.includes(dir)) blocked++;
+      continue;
+    }
+    readable++;
+    let path = "";
+    try { path = inner.location ? inner.location.pathname : ""; } catch { path = ""; }
+    if (path === args.framePath) { doc = inner; break; }
+  }
+  if (!doc) {
+    return blocked
+      ? { state: "frame_unreadable", frames: frames.length, blocked }
+      : { state: "frame_not_loaded", frames: frames.length, readable };
+  }
+  let ready = "complete";
+  try { ready = doc.readyState ?? "complete"; } catch { ready = "complete"; }
+  if (ready !== "complete") return { state: "loading", ready };
+
+  const headerCells = table => {
+    let rows = [];
+    try { rows = [...table.querySelectorAll("thead tr")]; } catch { rows = []; }
+    if (!rows.length) {
+      try { rows = [...table.querySelectorAll("tr")]; } catch { rows = []; }
+    }
+    for (const row of rows) {
+      const cells = [...row.children].filter(cell => cell.tagName === "TH");
+      if (cells.length) return cells;
+    }
+    return [];
+  };
+  const bodyRows = table => {
+    let rows = [];
+    try { rows = [...table.querySelectorAll("tbody tr")]; } catch { rows = []; }
+    if (!rows.length) {
+      try { rows = [...table.querySelectorAll("tr")]; } catch { rows = []; }
+    }
+    return rows
+      .filter(row => [...row.children].some(cell => cell.tagName === "TD"))
+      .filter(row => !String(row.className ?? "").includes("jqgfirstrow"));
+  };
+  const cellsOf = row => [...row.children].filter(cell => cell.tagName === "TD");
+
+  let tables = [];
+  try { tables = [...doc.querySelectorAll("table")]; } catch {
+    return { state: "frame_unreadable", reason: "table_query_failed" };
+  }
+  const headerSets = [];
+  for (const table of tables) {
+    const cells = headerCells(table);
+    if (!cells.length) continue;
+    headerSets.push({ table, labels: cells.map(readText) });
+  }
+  const declared = Array.isArray(args.columns) && args.columns.length ? args.columns : null;
+  const expected = declared ? declared.map(pair => pair[0]) : null;
+  if (!headerSets.length) return { state: "table_not_found", frame_path: args.framePath };
+  let candidates = headerSets;
+  if (expected) {
+    candidates = headerSets.filter(set => expected.every(label => set.labels.includes(label)));
+    if (!candidates.length) {
+      return {
+        state: "columns_unverified",
+        frame_path: args.framePath,
+        expected_columns: expected,
+        found_headers: headerSets.map(set => set.labels).slice(0, 5),
+      };
+    }
+    if (candidates.length > 1) {
+      return { state: "structure_unverified", reason: "ambiguous_header_sets", sets: candidates.length };
+    }
+  } else if (headerSets.length > 1) {
+    return { state: "structure_unverified", reason: "ambiguous_header_sets", sets: headerSets.length };
+  }
+  const chosen = candidates[0];
+
+  let rows = bodyRows(chosen.table);
+  if (!rows.length) {
+    const others = tables
+      .filter(table => table !== chosen.table)
+      .map(table => ({ table, rows: bodyRows(table) }))
+      .filter(entry => entry.rows.length)
+      .filter(entry => entry.rows.every(row => cellsOf(row).length === chosen.labels.length));
+    if (others.length === 1) rows = others[0].rows;
+    else if (others.length > 1) {
+      return { state: "structure_unverified", reason: "ambiguous_body_tables", tables: others.length };
+    }
+  }
+  const headerCount = chosen.labels.length;
+  const mismatch = rows.find(row => cellsOf(row).length !== headerCount);
+  if (mismatch) {
+    return {
+      state: "structure_unverified",
+      reason: "cell_count_mismatch",
+      header_columns: headerCount,
+      row_columns: cellsOf(mismatch).length,
+      rows: rows.length,
+    };
+  }
+
+  // jqGrid 的复选框列没有表头文字，单元格里只有勾选框：整列跳过，不当作数据列。
+  const checkboxColumns = [];
+  chosen.labels.forEach((label, index) => {
+    if (label !== "" || !rows.length) return;
+    const onlyCheckbox = rows.every(row => {
+      const cell = cellsOf(row)[index];
+      if (!cell) return false;
+      let inputs = [];
+      try { inputs = [...cell.querySelectorAll("input")]; } catch { inputs = []; }
+      return inputs.length > 0
+        && inputs.every(input => String(input.getAttribute("type") ?? "").toLowerCase() === "checkbox")
+        && readText(cell) === "";
+    });
+    if (onlyCheckbox) checkboxColumns.push(index);
+  });
+
+  const fieldOf = new Map();
+  if (declared) for (const [label, field] of declared) fieldOf.set(label, field);
+  const columns = [];
+  chosen.labels.forEach((label, index) => {
+    if (checkboxColumns.includes(index)) return;
+    columns.push({ field: fieldOf.get(label) ?? "col_" + index, label, index });
+  });
+  const duplicated = columns.find((column, position) =>
+    columns.findIndex(other => other.field === column.field) !== position);
+  if (duplicated) {
+    return { state: "structure_unverified", reason: "duplicate_field", field: duplicated.field };
+  }
+
+  const outRows = rows.map(row => {
+    const cells = cellsOf(row);
+    const out = {};
+    for (const column of columns) out[column.field] = readText(cells[column.index]);
+    return out;
+  });
+
+  const findMarker = () => {
+    const emptyWords = ["没有数据", "暂无数据", "没有记录", "暂无记录", "无数据", "没有查询到数据", "暂无查询结果"];
+    let nodes = [];
+    try { nodes = [...doc.querySelectorAll("div,td,span,p")]; } catch { nodes = []; }
+    for (const node of nodes) {
+      const text = readText(node);
+      if (emptyWords.includes(text)) return { kind: "text", text };
+      const className = String(node.className ?? "");
+      if (/(^|\s)(ui-jqgrid-emptytext|ui-jqgrid-empty|empty-text|jqgrid-empty)/.test(className) && text) {
+        return { kind: "class", text: text.slice(0, 40) };
+      }
+    }
+    return null;
+  };
+
+  let emptyMarker = null;
+  if (!outRows.length) {
+    emptyMarker = findMarker();
+    if (!emptyMarker) {
+      return {
+        state: "structure_unverified",
+        reason: "empty_without_marker",
+        frame_path: args.framePath,
+        header_columns: headerCount,
+      };
+    }
+  }
+
+  let totalRecordsText = null;
+  try {
+    for (const node of doc.querySelectorAll("div,td,span")) {
+      const text = readText(node);
+      if (text.length > 40) continue;
+      if (/^(?:共\s*)?\d+\s*条/.test(text) || /^\d+\s*\/\s*\d+$/.test(text)) {
+        totalRecordsText = text;
+        break;
+      }
+    }
+  } catch {}
+
+  const optionsOf = id => {
+    if (!id) return null;
+    let select = null;
+    try { select = doc.getElementById(id); } catch { select = null; }
+    if (!select) return { state: "missing", id };
+    let options = [];
+    try { options = [...select.querySelectorAll("option")]; } catch { options = []; }
+    let index = -1;
+    try { index = typeof select.selectedIndex === "number" ? select.selectedIndex : -1; } catch { index = -1; }
+    const selected = index >= 0 && options[index] ? readText(options[index]) : null;
+    return { state: "ok", id, options: options.map(readText), selected };
+  };
+
+  let frameQueryKeys = [];
+  try {
+    const search = doc.location ? doc.location.search ?? "" : "";
+    frameQueryKeys = [...new Set([...new URLSearchParams(search).keys()])].sort();
+  } catch {}
+
+  return {
+    state: "ok",
+    frame_path: args.framePath,
+    frame_query_keys: frameQueryKeys,
+    table: {
+      state: "ok",
+      columns,
+      columns_source: declared ? "expected_labels" : "page_headers_unverified",
+      rows: outRows,
+      empty: outRows.length === 0,
+      empty_marker: emptyMarker ? emptyMarker.text : null,
+      empty_marker_kind: emptyMarker ? emptyMarker.kind : null,
+      skipped_columns: checkboxColumns.map(index => ({ index, kind: "checkbox" })),
+      extra_columns: columns.filter(column => !fieldOf.has(column.label)).map(column => column.label),
+      total_records_text: totalRecordsText,
+    },
+    controls: {
+      function: optionsOf(args.functionSelect ?? null),
+      year: optionsOf(args.yearSelect ?? null),
+    },
+  };
+}
+
+async function reimbursePage(task, newSpace) {
+  const tabs = await task.tabs();
+  const serviceTabs = tabs.filter(tab => {
+    try {
+      const url = new URL(tab.url);
+      return url.origin === reimburseOrigin || (url.protocol === "https:" && authHosts.includes(url.hostname));
+    } catch {
+      return false;
+    }
+  });
+  const blank = tabs.length === 1 && tabs[0].url === "about:blank";
+  const fresh = newSpace && tabs.length === 1 && (await task.pages()).length === 1;
+  let target = serviceTabs.length === 1 ? serviceTabs[0] : null;
+  if (!target && !serviceTabs.length && (blank || fresh)) target = tabs[0];
+  if (!target) {
+    return { state: "reimburse_tab_ambiguous", tabs: tabs.length, service_tabs: serviceTabs.length };
+  }
+  const page = target.label ? task.page(target.label) : await task.adopt(target.page);
+  return { state: "ok", page };
+}
+
+// 进平台入口：已经在框架页上就不重复打开；停在登录页一律交给 campus.js 的结论。
+async function reimburseEnter(page) {
+  const probe = { origin: reimburseOrigin, menuFunction: reimburseMenuFunction };
+  const first = await page.evaluate(reimburseTopView, probe).catch(() => null);
+  if (!first || !first.origin_ok) await open(page, reimburseEntry);
+  if (await atLogin(page)) return { state: "login_required", reason: "signon_page" };
+  const deadline = Date.now() + reimburseWaitMs;
+  let last = first;
+  while (Date.now() < deadline) {
+    const view = await page.evaluate(reimburseTopView, probe).catch(() => null);
+    if (view) {
+      last = view;
+      if (view.origin_ok && view.menu_function) return { state: "ok", view };
+    }
+    if (await atLogin(page)) return { state: "login_required", reason: "signon_page" };
+    await reimburseSleep();
+  }
+  if (last && last.origin_ok && !last.menu_function) {
+    return { state: "menu_function_missing", name: reimburseMenuFunction, path: last.path };
+  }
+  return { state: "platform_entry_unverified", href_origin: last?.href_origin ?? null, path: last?.path ?? null };
+}
+
+// 等目标 frame 加载完再读：loading 只表示还在等，不是最终结论。
+async function reimburseRead(page, framePath, view) {
+  const probe = {
+    origin: reimburseOrigin,
+    framePath,
+    columns: view.columns,
+    functionSelect: view.function_select,
+    yearSelect: view.year_select,
+  };
+  const deadline = Date.now() + reimburseWaitMs;
+  let last = null;
+  while (Date.now() < deadline) {
+    const state = await page.evaluate(reimburseFrameView, probe).catch(() => null);
+    if (state) {
+      last = state;
+      // 读到一半被踢回登录页：结论仍然只能由 campus.js 的 atLogin 给。
+      if (state.state === "origin_unverified" && await atLogin(page)) {
+        return { state: "login_required", reason: "signon_page" };
+      }
+      if (state.state !== "loading") return state;
+    }
+    if (await atLogin(page)) return { state: "login_required", reason: "signon_page" };
+    await reimburseSleep();
+  }
+  if (last && last.state === "loading") return { state: "frame_not_loaded", reason: "timeout", ready: last.ready ?? null };
+  return last ?? { state: "frame_not_loaded", reason: "timeout" };
+}
+
+async function reimburseFollow(page, view) {
+  const found = await page.evaluate(reimburseMenuTarget, {
+    origin: reimburseOrigin, framePath: view.frame_path, label: view.menu_label,
+  }).catch(() => null);
+  if (!found) return { state: "menu_item_not_found", label: view.menu_label, reason: "evaluate_failed" };
+  if (found.state !== "ok") return found;
+  const moved = await page.evaluate(reimburseFrameNavigate, {
+    origin: reimburseOrigin, framePath: view.frame_path, url: found.url, path: found.path,
+  }).catch(() => null);
+  if (!moved || moved.state !== "ok") {
+    return moved ?? { state: "menu_target_unloaded", path: found.path, reason: "evaluate_failed" };
+  }
+  const read = await reimburseRead(page, found.path, view);
+  if (read.state === "ok") {
+    return { ...read, menu: { label: view.menu_label, path: found.path, query_keys: found.query_keys } };
+  }
+  return read.state === "frame_not_loaded"
+    ? { ...read, state: "menu_target_unloaded", path: found.path }
+    : read;
+}
+
+// 只读边界内做不到的事一律如实报 unverified，不猜、不代填。
+function reimburseRequestedMismatch(viewKey, controls, options) {
+  if (viewKey !== "projects") return null;
+  const wanted = [];
+  if (options.function) wanted.push({ flag: "--function", want: options.function, control: controls.function });
+  if (options.year) wanted.push({ flag: "--year", want: options.year, control: controls.year });
+  for (const entry of wanted) {
+    const control = entry.control;
+    if (!control || control.state !== "ok") {
+      return { state: "unverified", reason: "control_missing", flag: entry.flag, want: entry.want };
+    }
+    if (control.selected !== entry.want) {
+      return {
+        state: "unverified",
+        reason: "switch_requires_form_data",
+        flag: entry.flag,
+        want: entry.want,
+        selected: control.selected,
+        options: control.options,
+      };
+    }
+  }
+  return null;
+}
+
+async function run() {
+  const command = input.command === "reimbursements" || input.command === "remuneration" || input.command === "projects"
+    ? input.command
+    : null;
+  const viewKey = command === "reimbursements" && input.history === true ? "reimbursements_history" : command;
+  const view = viewKey ? reimburseViews[viewKey] : null;
+  if (!view) {
+    emit({ state: "unknown_command", space: input.space ?? null, new_space: false });
+    return;
+  }
+  const lookup = await lookupTask(reimburseSpace, "reimburse_space_missing");
+  if (!lookup) return;
+  const { task, newSpace } = lookup;
+  try {
+    const picked = await reimbursePage(task, newSpace);
+    if (picked.state !== "ok") {
+      emit({ command, view: viewKey, ...picked, space: task.spaceId, new_space: newSpace });
+      return;
+    }
+    const page = picked.page;
+    const entered = await reimburseEnter(page);
+    if (entered.state !== "ok") {
+      if (entered.state === "login_required") await task.handOff();
+      emit({ command, view: viewKey, entry: reimburseEntry, ...entered, space: task.spaceId, new_space: newSpace });
+      return;
+    }
+    const switched = await page.evaluate(reimburseMenuSwitch, {
+      menuFunction: reimburseMenuFunction, code: view.code,
+    }).catch(() => null);
+    if (!switched || switched.state !== "ok") {
+      emit({
+        command, view: viewKey, entry: reimburseEntry, menu_code: view.code,
+        ...(switched ?? { state: "menu_switch_failed", reason: "evaluate_failed" }),
+        space: task.spaceId, new_space: newSpace,
+      });
+      return;
+    }
+    const read = view.menu_label ? await reimburseFollow(page, view) : await reimburseRead(page, view.frame_path, view);
+    if (read.state !== "ok") {
+      if (read.state === "login_required") await task.handOff();
+      emit({
+        command, view: viewKey, entry: reimburseEntry, menu_code: view.code, ...read,
+        space: task.spaceId, new_space: newSpace,
+      });
+      return;
+    }
+    const mismatch = reimburseRequestedMismatch(viewKey, read.controls ?? {}, {
+      function: input["function"] ?? "", year: input.year ?? "",
+    });
+    if (mismatch) {
+      emit({
+        command, view: viewKey, entry: reimburseEntry, menu_code: view.code,
+        frame: { state: "ok", path: read.frame_path, query_keys: read.frame_query_keys ?? [] },
+        ...mismatch, space: task.spaceId, new_space: newSpace,
+      });
+      return;
+    }
+    emit({
+      command,
+      view: viewKey,
+      entry: reimburseEntry,
+      menu_code: view.code,
+      frame: { state: "ok", path: read.frame_path, query_keys: read.frame_query_keys ?? [], menu: read.menu ?? null },
+      table: read.table,
+      controls: read.controls ?? {},
+      state: read.table.empty ? "no_records" : "ok",
+      amount_unit: "unverified",
+      pagination_semantics: "unverified",
+      notes: reimburseNotes(viewKey),
+      space: task.spaceId,
+      new_space: newSpace,
+    });
+  } catch {
+    emit({ state: "browser_error", command, space: task.spaceId, new_space: newSpace });
+  }
+}
+try { await run(); }
+catch { emit({ state: "browser_error", space: input.space ?? null, new_space: false }); }
