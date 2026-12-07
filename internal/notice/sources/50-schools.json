@@ -1,0 +1,700 @@
+{
+  "batch": "schools",
+  "sources": [
+    {
+      "id": "arch-notices",
+      "name": "建筑学院 通知公告",
+      "category": "学院",
+      "site": "建筑学院",
+      "url": "https://arch.seu.edu.cn/9126/list.htm",
+      "pages": 2,
+      "page_template": "https://arch.seu.edu.cn/9126/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院研究生奖助、推免与学位相关通知。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "arch-academic",
+      "name": "建筑学院 学术活动",
+      "category": "讲座",
+      "site": "建筑学院",
+      "url": "https://arch.seu.edu.cn/9122/list.htm",
+      "pages": 2,
+      "page_template": "https://arch.seu.edu.cn/9122/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "设计思维前沿讲座、研讨会通知与会议回顾。",
+      "tags": [
+        "讲座",
+        "学术活动"
+      ]
+    },
+    {
+      "id": "me-notices",
+      "name": "机械工程学院 通知公告",
+      "category": "学院",
+      "site": "机械工程学院",
+      "url": "https://me.seu.edu.cn/1382/list.htm",
+      "pages": 2,
+      "page_template": "https://me.seu.edu.cn/1382/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院本科生与研究生事务通知、奖助与公示。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "power-notices",
+      "name": "能源与环境学院 通知公告",
+      "category": "学院",
+      "site": "能源与环境学院",
+      "url": "https://power.seu.edu.cn/9506/list.htm",
+      "pages": 2,
+      "page_template": "https://power.seu.edu.cn/9506/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院学位、开题、中期考核与奖助通知。标题里带年份的条目日期可能取自标题，以链接路径核对。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "radio-notices",
+      "name": "信息科学与工程学院 重要通知",
+      "category": "学院",
+      "site": "信息科学与工程学院",
+      "url": "https://radio.seu.edu.cn/1588/list.htm",
+      "pages": 2,
+      "page_template": "https://radio.seu.edu.cn/1588/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院人事、机构调整与招聘类重要通知。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "radio-academic",
+      "name": "信息科学与工程学院 无限未来学术论坛",
+      "category": "讲座",
+      "site": "信息科学与工程学院",
+      "url": "https://radio.seu.edu.cn/15986/list.htm",
+      "pages": 2,
+      "page_template": "https://radio.seu.edu.cn/15986/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "“无限未来”学术论坛与双场前沿讲座预告。",
+      "tags": [
+        "讲座",
+        "学术论坛"
+      ]
+    },
+    {
+      "id": "civil-notices",
+      "name": "土木工程学院 通知公告",
+      "category": "学院",
+      "site": "土木工程学院",
+      "url": "https://civil.seu.edu.cn/20030/list.htm",
+      "pages": 2,
+      "page_template": "https://civil.seu.edu.cn/20030/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院奖助、就业推荐表与评优通知。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "civil-academic",
+      "name": "土木工程学院 至善土木讲坛",
+      "category": "讲座",
+      "site": "土木工程学院",
+      "url": "https://civil.seu.edu.cn/19889/list.htm",
+      "pages": 2,
+      "page_template": "https://civil.seu.edu.cn/19889/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "至善土木讲坛与东土木屋沙龙报告预告。",
+      "tags": [
+        "讲座",
+        "学术报告"
+      ]
+    },
+    {
+      "id": "electronic-notices",
+      "name": "电子科学与工程学院 通知公告",
+      "category": "学院",
+      "site": "电子科学与工程学院",
+      "url": "https://electronic.seu.edu.cn/23231/list.htm",
+      "pages": 2,
+      "page_template": "https://electronic.seu.edu.cn/23231/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院党建与党日活动类通知公示。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "math-notices",
+      "name": "数学学院 通知公告",
+      "category": "学院",
+      "site": "数学学院",
+      "url": "https://math.seu.edu.cn/53575/list.htm",
+      "pages": 2,
+      "page_template": "https://math.seu.edu.cn/53575/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "院发通知、党员发展公示与奖助评审。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "math-academic",
+      "name": "数学学院 学术活动",
+      "category": "讲座",
+      "site": "数学学院",
+      "url": "https://math.seu.edu.cn/xshd/list.htm",
+      "pages": 2,
+      "page_template": "https://math.seu.edu.cn/xshd/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院学术报告预告，标题里带报告日期。",
+      "tags": [
+        "讲座",
+        "学术报告"
+      ]
+    },
+    {
+      "id": "automation-notices",
+      "name": "自动化学院 通知公告",
+      "category": "学院",
+      "site": "自动化学院",
+      "url": "https://automation.seu.edu.cn/32617/list.htm",
+      "pages": 2,
+      "page_template": "https://automation.seu.edu.cn/32617/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院团学、评优与奖助公示。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "physics-notices",
+      "name": "物理学院 信息发布",
+      "category": "学院",
+      "site": "物理学院",
+      "url": "https://physics.seu.edu.cn/23176/list.htm",
+      "pages": 2,
+      "page_template": "https://physics.seu.edu.cn/23176/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院本科生与研究生奖助评审通知。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "physics-academic",
+      "name": "物理学院 格物论坛",
+      "category": "讲座",
+      "site": "物理学院",
+      "url": "https://physics.seu.edu.cn/xsbgcs/list.htm",
+      "pages": 2,
+      "page_template": "https://physics.seu.edu.cn/xsbgcs/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "格物论坛与 Seminar 学术报告预告。",
+      "tags": [
+        "讲座",
+        "学术报告"
+      ]
+    },
+    {
+      "id": "bme-notices",
+      "name": "生物科学与医学工程学院 通知公告",
+      "category": "学院",
+      "site": "生物科学与医学工程学院",
+      "url": "https://bme.seu.edu.cn/480/list.htm",
+      "pages": 2,
+      "page_template": "https://bme.seu.edu.cn/480/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院导师年审、转专业与奖教金通知。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "bme-academic",
+      "name": "生物科学与医学工程学院 青年学者讲堂",
+      "category": "讲座",
+      "site": "生物科学与医学工程学院",
+      "url": "https://bme.seu.edu.cn/479/list.htm",
+      "pages": 2,
+      "page_template": "https://bme.seu.edu.cn/479/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "吴健雄实验室青年学者讲堂与大讲堂报告。",
+      "tags": [
+        "讲座",
+        "学术报告"
+      ]
+    },
+    {
+      "id": "smse-notices",
+      "name": "材料科学与工程学院 通知公告",
+      "category": "学院",
+      "site": "材料科学与工程学院",
+      "url": "https://smse.seu.edu.cn/2531/list.htm",
+      "pages": 2,
+      "page_template": "https://smse.seu.edu.cn/2531/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院研究生综合考试、奖助与培养方案通知。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "smse-academic",
+      "name": "材料科学与工程学院 学术交流",
+      "category": "讲座",
+      "site": "材料科学与工程学院",
+      "url": "https://smse.seu.edu.cn/2574/list.htm",
+      "pages": 2,
+      "page_template": "https://smse.seu.edu.cn/2574/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院讲座预告与学术会议动态，更新较慢。",
+      "tags": [
+        "讲座",
+        "学术报告"
+      ]
+    },
+    {
+      "id": "rwxy-notices",
+      "name": "人文学院 通知公告",
+      "category": "学院",
+      "site": "人文学院",
+      "url": "https://rwxy.seu.edu.cn/tzgg/list.htm",
+      "pages": 2,
+      "page_template": "https://rwxy.seu.edu.cn/tzgg/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院党建与本科生党支部评优通知。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "em-notices",
+      "name": "经济管理学院 日常通知",
+      "category": "学院",
+      "site": "经济管理学院",
+      "url": "https://em.seu.edu.cn/57508/list.htm",
+      "pages": 2,
+      "page_template": "https://em.seu.edu.cn/57508/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院本科生奖助、评优与志愿者认定通知。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "em-academic",
+      "name": "经济管理学院 湖畔问道论坛",
+      "category": "讲座",
+      "site": "经济管理学院",
+      "url": "https://em.seu.edu.cn/57513/list.htm",
+      "pages": 2,
+      "page_template": "https://em.seu.edu.cn/57513/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "湖畔问道风华、鼎新、兴竹等论坛讲座预告。",
+      "tags": [
+        "讲座",
+        "学术论坛"
+      ]
+    },
+    {
+      "id": "ee-notices",
+      "name": "电气工程学院 通知公告",
+      "category": "学院",
+      "site": "电气工程学院",
+      "url": "https://ee.seu.edu.cn/25274/list.htm",
+      "pages": 2,
+      "page_template": "https://ee.seu.edu.cn/25274/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院研究生奖助、贯通培养与就业补偿通知。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "sfl-notices",
+      "name": "外国语学院 通知公告",
+      "category": "学院",
+      "site": "外国语学院",
+      "url": "https://sfl.seu.edu.cn/9874/list.htm",
+      "pages": 2,
+      "page_template": "https://sfl.seu.edu.cn/9874/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院研究生奖助、导师年审与竞赛公示。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "sfl-academic",
+      "name": "外国语学院 讲座",
+      "category": "讲座",
+      "site": "外国语学院",
+      "url": "https://sfl.seu.edu.cn/24046/list.htm",
+      "pages": 2,
+      "page_template": "https://sfl.seu.edu.cn/24046/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院讲座、工作坊与论坛预告。",
+      "tags": [
+        "讲座",
+        "学术报告"
+      ]
+    },
+    {
+      "id": "tyx-notices",
+      "name": "体育系 通知公告",
+      "category": "学院",
+      "site": "体育系",
+      "url": "https://tyx.seu.edu.cn/2192/list.htm",
+      "pages": 2,
+      "page_template": "https://tyx.seu.edu.cn/2192/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "体育系测试、赛事与奖助通知。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "chem-notices",
+      "name": "化学化工学院 通知公告",
+      "category": "学院",
+      "site": "化学化工学院",
+      "url": "https://chem.seu.edu.cn/tzgg/list.htm",
+      "pages": 2,
+      "page_template": "https://chem.seu.edu.cn/tzgg/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院奖学金评审与推荐名单公示。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "tc-notices",
+      "name": "交通学院 研究生通知",
+      "category": "学院",
+      "site": "交通学院",
+      "url": "https://tc.seu.edu.cn/58266/list.htm",
+      "pages": 2,
+      "page_template": "https://tc.seu.edu.cn/58266/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院研究生奖学金评审、贷款与答辩安排通知。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "ins-notices",
+      "name": "仪器科学与工程学院 通知公告",
+      "category": "学院",
+      "site": "仪器科学与工程学院",
+      "url": "https://ins.seu.edu.cn/26759/list.htm",
+      "pages": 2,
+      "page_template": "https://ins.seu.edu.cn/26759/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院推免考核、复试与招生目录公告。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "ins-academic",
+      "name": "仪器科学与工程学院 学术动态",
+      "category": "讲座",
+      "site": "仪器科学与工程学院",
+      "url": "https://ins.seu.edu.cn/45072/list.htm",
+      "pages": 2,
+      "page_template": "https://ins.seu.edu.cn/45072/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院讲座预告与学术会议动态。",
+      "tags": [
+        "讲座",
+        "学术报告"
+      ]
+    },
+    {
+      "id": "arts-notices",
+      "name": "艺术学院 通知公告",
+      "category": "学院",
+      "site": "艺术学院",
+      "url": "https://arts.seu.edu.cn/69727/list.htm",
+      "evidence": "cli_read",
+      "note": "学院本科生与研究生奖助评审通知，标题自带发布日期。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "arts-academic",
+      "name": "艺术学院 讲座与论坛",
+      "category": "讲座",
+      "site": "艺术学院",
+      "url": "https://arts.seu.edu.cn/17235/list.htm",
+      "pages": 2,
+      "page_template": "https://arts.seu.edu.cn/17235/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院讲座回顾与学术论坛动态，标题自带发布日期。",
+      "tags": [
+        "讲座",
+        "学术论坛"
+      ]
+    },
+    {
+      "id": "law-notices",
+      "name": "法学院 通知公告",
+      "category": "学院",
+      "site": "法学院",
+      "url": "https://law.seu.edu.cn/9381/list.htm",
+      "pages": 2,
+      "page_template": "https://law.seu.edu.cn/9381/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院奖助、论坛征文与推免考核通知。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "law-academic",
+      "name": "法学院 学术活动",
+      "category": "讲座",
+      "site": "法学院",
+      "url": "https://law.seu.edu.cn/9164/list.htm",
+      "pages": 2,
+      "page_template": "https://law.seu.edu.cn/9164/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "检察实务专家进校园等讲座预告与学术活动。",
+      "tags": [
+        "讲座",
+        "学术报告"
+      ]
+    },
+    {
+      "id": "med-notices",
+      "name": "医学院 通知公告",
+      "category": "学院",
+      "site": "医学院",
+      "url": "https://med.seu.edu.cn/8756/list.htm",
+      "pages": 2,
+      "page_template": "https://med.seu.edu.cn/8756/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "医学院课程考试与奖助评选通知。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "sph-notices",
+      "name": "公共卫生学院 通知公告",
+      "category": "学院",
+      "site": "公共卫生学院",
+      "url": "https://sph.seu.edu.cn/15701/list.htm",
+      "pages": 2,
+      "page_template": "https://sph.seu.edu.cn/15701/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院奖学金评审与公派项目通知，更新较慢。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "sph-academic",
+      "name": "公共卫生学院 学术动态",
+      "category": "讲座",
+      "site": "公共卫生学院",
+      "url": "https://sph.seu.edu.cn/15699/list.htm",
+      "pages": 2,
+      "page_template": "https://sph.seu.edu.cn/15699/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院学术报告与科研进展，报告与成果混排。",
+      "tags": [
+        "讲座",
+        "学术报告"
+      ]
+    },
+    {
+      "id": "cis-notices",
+      "name": "海外教育学院 通知公告",
+      "category": "学院",
+      "site": "海外教育学院",
+      "url": "https://cis.seu.edu.cn/47023/list.htm",
+      "pages": 2,
+      "page_template": "https://cis.seu.edu.cn/47023/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "国际学生毕业审核、奖学金与招聘公告。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "ic-notices",
+      "name": "集成电路学院 通知公告",
+      "category": "学院",
+      "site": "集成电路学院",
+      "url": "https://ic.seu.edu.cn/47787/list.htm",
+      "pages": 2,
+      "page_template": "https://ic.seu.edu.cn/47787/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院党员发展与推优公示。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "marxism-notices",
+      "name": "马克思主义学院 通知公告",
+      "category": "学院",
+      "site": "马克思主义学院",
+      "url": "https://marxism.seu.edu.cn/23336/list.htm",
+      "pages": 2,
+      "page_template": "https://marxism.seu.edu.cn/23336/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院奖助评审与资助项目推荐公示。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "cyber-notices",
+      "name": "网络空间安全学院 通知公告",
+      "category": "学院",
+      "site": "网络空间安全学院",
+      "url": "https://cyber.seu.edu.cn/66486/list.htm",
+      "evidence": "cli_read",
+      "note": "学院人才基金推荐与博士新生奖公示。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "cyber-academic",
+      "name": "网络空间安全学院 学术活动",
+      "category": "讲座",
+      "site": "网络空间安全学院",
+      "url": "https://cyber.seu.edu.cn/xshd/list.htm",
+      "pages": 2,
+      "page_template": "https://cyber.seu.edu.cn/xshd/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院学术活动与学术报告预告。",
+      "tags": [
+        "讲座",
+        "学术报告"
+      ]
+    },
+    {
+      "id": "srjgs-notices",
+      "name": "雷恩研究生学院 信息公告",
+      "category": "学院",
+      "site": "雷恩研究生学院",
+      "url": "https://srjgs.seu.edu.cn/69890/list.htm",
+      "pages": 2,
+      "page_template": "https://srjgs.seu.edu.cn/69890/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院招生简章与推免考核结果公示。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "ils-notices",
+      "name": "生命科学与技术学院 通知公告",
+      "category": "学院",
+      "site": "生命科学与技术学院",
+      "url": "https://ils.seu.edu.cn/tzgg/list.htm",
+      "pages": 2,
+      "page_template": "https://ils.seu.edu.cn/tzgg/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院师德考核、开放课题与奖助公示。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "ils-academic",
+      "name": "生命科学与技术学院 三江大讲堂",
+      "category": "讲座",
+      "site": "生命科学与技术学院",
+      "url": "https://ils.seu.edu.cn/xsjz/list.htm",
+      "pages": 2,
+      "page_template": "https://ils.seu.edu.cn/xsjz/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "三江大讲堂与全球名师讲堂报告预告。",
+      "tags": [
+        "讲座",
+        "学术报告"
+      ]
+    },
+    {
+      "id": "gjzygcs-notices",
+      "name": "国家卓越工程师学院 通知公告",
+      "category": "学院",
+      "site": "国家卓越工程师学院",
+      "url": "https://gjzygcs.seu.edu.cn/50331/list.htm",
+      "pages": 2,
+      "page_template": "https://gjzygcs.seu.edu.cn/50331/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "学院奖学金评审、大赛成绩与任职资格公示。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "gjzygcs-academic",
+      "name": "国家卓越工程师学院 卓越讲堂",
+      "category": "讲座",
+      "site": "国家卓越工程师学院",
+      "url": "https://gjzygcs.seu.edu.cn/zyjt_53969/list.htm",
+      "pages": 2,
+      "page_template": "https://gjzygcs.seu.edu.cn/zyjt_53969/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "鸿图大讲堂、卓越引航与卓越微课讲座。",
+      "tags": [
+        "讲座",
+        "学术报告"
+      ]
+    },
+    {
+      "id": "stat-notices",
+      "name": "统计与数据科学学院 通知公告",
+      "category": "学院",
+      "site": "统计与数据科学学院",
+      "url": "https://stat.seu.edu.cn/61132/list.htm",
+      "evidence": "cli_read",
+      "note": "学院学术委员会章程与科研经费管理办法。",
+      "tags": [
+        "学院通知"
+      ]
+    },
+    {
+      "id": "stat-academic",
+      "name": "统计与数据科学学院 科研活动",
+      "category": "讲座",
+      "site": "统计与数据科学学院",
+      "url": "https://stat.seu.edu.cn/61133/list.htm",
+      "evidence": "cli_read",
+      "note": "文心大讲堂、兰台大讲堂学术报告与论坛。",
+      "tags": [
+        "讲座",
+        "学术报告"
+      ]
+    },
+    {
+      "id": "futuretech-notices",
+      "name": "未来技术学院 通知公告",
+      "category": "学院",
+      "site": "未来技术学院",
+      "url": "https://futuretech.seu.edu.cn/54974/list.htm",
+      "pages": 2,
+      "page_template": "https://futuretech.seu.edu.cn/54974/list{n}.htm",
+      "evidence": "cli_read",
+      "note": "未来机器人专业与本博贯通选拔通知。",
+      "tags": [
+        "学院通知"
+      ]
+    }
+  ]
+}
