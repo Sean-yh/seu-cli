@@ -14,18 +14,21 @@ import (
 func addDoctor(root *cobra.Command, commands *registry) {
 	commands.add(root, &cobra.Command{
 		Use:   "doctor",
-		Short: "检查 ego-browser 和数智东南工作台的本机依赖",
-		Long: `检查 ego-browser 和数智东南工作台的本机依赖。
+		Short: "检查 ego-browser、数智东南工作台和校园统一认证会话",
+		Long: `检查 ego-browser、数智东南工作台和校园统一认证会话。
 ego_browser 的 discoverable 表示找到了可执行文件。
 seu_campus 的 workbench_readable 表示读到了当前工作台分类。
+campus_session 只读报告校园统一认证会话：ok 表示可用，login_required 表示停在登录页，
+no_space 表示没有可复用的任务空间；它不新建空间、不接管空间、不登录，也不影响退出码。
 退出码 0 表示诊断已完成，包括已确定依赖缺失的情况。退出码 1 表示诊断未完成。`,
 		Args: cobra.NoArgs,
 	}, "none", "read", func(cmd *cobra.Command, _ []string) (result, error) {
-		return doctor(cmd.Context(), browserExecutable, campusExecutable), nil
+		return doctor(cmd.Context(), browserExecutable, campusExecutable, campusSession), nil
 	})
 }
 
-func doctor(ctx context.Context, findBrowser, findCampus func() (string, error)) result {
+// sessions 是可选的校园会话探针：只有调用方传了才查，查不到也不影响诊断是否完成。
+func doctor(ctx context.Context, findBrowser, findCampus func() (string, error), sessions ...func(context.Context) object) result {
 	browser := "discoverable"
 	if _, err := findBrowser(); err != nil {
 		browser = "not_found"
@@ -38,11 +41,20 @@ func doctor(ctx context.Context, findBrowser, findCampus func() (string, error))
 	if !complete {
 		state, code = "error", 1
 	}
-	return result{body: object{
+	body := object{
 		"state":       state,
 		"ego_browser": object{"state": browser},
 		"seu_campus":  object{"state": campus},
-	}, code: code}
+	}
+	if len(sessions) > 0 {
+		// 只读：不新建任务空间、不接管空间、不登录；浏览器不在就明说没查。
+		session := object{"state": "skipped", "reason": "ego_browser_not_found"}
+		if browser == "discoverable" {
+			session = sessions[0](ctx)
+		}
+		body["campus_session"] = session
+	}
+	return result{body: body, code: code}
 }
 
 type campusDoctorReport struct {
