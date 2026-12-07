@@ -37,6 +37,9 @@ await task.finish({keep: []});
 console.log('SEU_CLI_RESULT {"state":"finished"}');
 `
 
+// 脚本拿到任务空间后立刻打印的一行进度：超时被杀时，Go 侧据此知道该收掉哪个空间。
+const progressPrefix = "SEU_CLI_PROGRESS "
+
 type browserReply map[string]json.RawMessage
 
 func (reply browserReply) state() string {
@@ -123,7 +126,7 @@ func callBrowser(ctx context.Context, script string, input object, timeout time.
 	cmd.Stderr = &stderr
 	runErr := cmd.Run()
 	if ctx.Err() != nil {
-		return nil, ctx.Err()
+		return timeoutReply(timeout, stdout.Bytes(), stderr.Bytes()), nil
 	}
 	for _, output := range [][]byte{stderr.Bytes(), stdout.Bytes()} {
 		if reply := lastBrowserResult(output); reply != nil {
@@ -142,6 +145,51 @@ func callBrowser(ctx context.Context, script string, input object, timeout time.
 		"state":       json.RawMessage(`"browser_error"`),
 		"driver_exit": json.RawMessage(strconv.Itoa(code)),
 	}, nil
+}
+
+func lastBrowserProgress(output []byte) browserReply {
+	lines := bytes.Split(output, []byte{'\n'})
+	for i := len(lines) - 1; i >= 0; i-- {
+		if line, ok := bytes.CutPrefix(lines[i], []byte(progressPrefix)); ok {
+			var progress browserReply
+			if json.Unmarshal(line, &progress) == nil {
+				return progress
+			}
+		}
+	}
+	return nil
+}
+
+// 超时也要给出 JSON：调用方和 Agent 都要能按 state 判断，而不是拿到一行纯文本错误。
+// 只有本次新建的任务空间才会被收掉，用户自己的空间保持原样。
+func timeoutReply(timeout time.Duration, outputs ...[]byte) browserReply {
+	reply := browserReply{
+		"state":      json.RawMessage(`"browser_timeout"`),
+		"timeout_ms": json.RawMessage(strconv.FormatInt(timeout.Milliseconds(), 10)),
+	}
+	for _, output := range outputs {
+		progress := lastBrowserProgress(output)
+		if progress == nil {
+			continue
+		}
+		space := progress["space"]
+		if len(space) == 0 || string(space) == "null" {
+			continue
+		}
+		var newSpace bool
+		_ = json.Unmarshal(progress["new_space"], &newSpace)
+		if !newSpace {
+			reply["space"] = space
+			return reply
+		}
+		// 超时的上下文已经失效，收尾用一个新的上下文。
+		cleanup, err := callBrowser(context.Background(), finishBrowser, object{"space": space}, 10*time.Second)
+		if err != nil || cleanup.state() != "finished" {
+			reply["space"] = space
+		}
+		return reply
+	}
+	return reply
 }
 
 func lastBrowserResult(output []byte) browserReply {
@@ -191,7 +239,7 @@ func addBalance(root *cobra.Command, commands *registry) {
 		if len(args) == 1 {
 			input["account"] = args[0]
 		}
-		reply, err := callBrowser(cmd.Context(), campusBrowser+readBalances, input, 65*time.Second)
+		reply, err := callBrowser(cmd.Context(), campusBrowser+readBalances, input, 90*time.Second)
 		if err != nil {
 			return result{}, err
 		}

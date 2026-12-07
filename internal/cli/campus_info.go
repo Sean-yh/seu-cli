@@ -59,7 +59,7 @@ func addCampusInfo(root *cobra.Command, commands *registry) {
 	}
 	commands.add(group, calendar, "none", "read", func(cmd *cobra.Command, _ []string) (result, error) {
 		reply, err := callBrowser(cmd.Context(), campusBrowser+readCampusInfo,
-			object{"year": year}, 65*time.Second)
+			object{"year": year}, 90*time.Second)
 		if err != nil {
 			return result{}, err
 		}
