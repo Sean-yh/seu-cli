@@ -240,3 +240,82 @@ func TestExtractHrefPatternStillWins(t *testing.T) {
 		t.Fatalf("href_pattern must override the default rule: %+v, %v", items, err)
 	}
 }
+
+func TestExtractPrefersInnerTitleElement(t *testing.T) {
+	source := mustSource(t, Source{
+		ID: "bwc", Name: "保卫处", Category: "保卫",
+		URL: "https://bwc.seu.edu.cn/3026/list.htm", Evidence: EvidenceSeen,
+	})
+	page := `<html><body><ul>
+	  <a href="/2026/1203/c3026a591706/page.htm">
+	    <div class="news_con">
+	      <div class="news_title">党建领航筑同心 参观践学启新思</div>
+	      <div class="news_intro">党委保卫部党支部组织党员前往纪念馆开展主题党日活动，实地参观学习并交流心得体会，本次活动共有三十余名党员参加，内容丰富、安排紧凑。</div>
+	      <div class="news_timer">2026-12-03</div>
+	    </div>
+	  </a>
+	</ul></body></html>`
+	items, undated, err := Extract(source.URL, []byte(page), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if undated != 0 || len(items) != 1 {
+		t.Fatalf("摘要不该把条目挤掉: %+v (undated %d)", items, undated)
+	}
+	if items[0].Title != "党建领航筑同心 参观践学启新思" || items[0].Date != "2026-12-03" {
+		t.Fatalf("标题或日期不对: %+v", items[0])
+	}
+}
+
+func TestExtractRejectsContactTitles(t *testing.T) {
+	source := mustSource(t, Source{
+		ID: "bwc", Name: "保卫处", Category: "保卫",
+		URL: "https://bwc.seu.edu.cn/62534/list.htm", Evidence: EvidenceSeen,
+	})
+	page := `<html><body><ul>
+	  <li><span class="news_meta">2025-08-14</span><a href="/2025/0814/c62304a536389/page.htm" title="025-83792222">025-83792222</a></li>
+	  <li><span class="news_meta">2025-08-15</span><a href="/2025/0815/c62304a536390/page.htm" title="bwc@seu.edu.cn">bwc@seu.edu.cn</a></li>
+	</ul></body></html>`
+	if _, _, err := Extract(source.URL, []byte(page), source); err == nil {
+		t.Fatal("页脚联系方式不该被当成通知")
+	}
+}
+
+func TestDateInTextDayThenYearMonth(t *testing.T) {
+	cases := map[string]string{
+		"10 2026-11": "2026-11-10",
+		"10 2026-11 计划于2026年11月18日22:00进行": "2026-11-10",
+		"2026-11-18 计划于 10 2026-11":        "2026-11-18",
+		"31 2026-02":                       "",
+	}
+	for content, want := range cases {
+		if got := dateInText(content); got != want {
+			t.Fatalf("%q: want %q, got %q", content, want, got)
+		}
+	}
+}
+
+func TestExtractAllowHosts(t *testing.T) {
+	page := `<html><body><ul>
+	  <li><span class="date">2026-11-20</span><a href="https://mp.weixin.qq.com/s/abcdef" title="微电学术沙龙：集成电路前沿">微电学术沙龙：集成电路前沿</a></li>
+	</ul></body></html>`
+	plain := mustSource(t, Source{
+		ID: "electronic", Name: "电子学院", Category: "讲座",
+		URL: "https://electronic.seu.edu.cn/54635/list.htm", Evidence: EvidenceSeen,
+	})
+	if _, _, err := Extract(plain.URL, []byte(page), plain); err == nil {
+		t.Fatal("默认不该收站外链接")
+	}
+	allowed := mustSource(t, Source{
+		ID: "electronic", Name: "电子学院", Category: "讲座",
+		URL: "https://electronic.seu.edu.cn/54635/list.htm", Evidence: EvidenceSeen,
+		AllowHosts: []string{"mp.weixin.qq.com"},
+	})
+	items, _, err := Extract(allowed.URL, []byte(page), allowed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].URL != "https://mp.weixin.qq.com/s/abcdef" || items[0].Date != "2026-11-20" {
+		t.Fatalf("allow_hosts 没生效: %+v", items)
+	}
+}

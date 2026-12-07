@@ -177,3 +177,37 @@ func TestFetchAllHonoursMaxItems(t *testing.T) {
 		t.Fatalf("max_items must keep the newest item: %+v", results[0].Items[0])
 	}
 }
+
+func TestFetchAllDropsFutureDates(t *testing.T) {
+	future := time.Now().AddDate(1, 0, 0).Format("2006-01-02")
+	page := fmt.Sprintf(`<html><body><ul>
+	  <li><span class="news_meta">%s</span><a href="/2026/1201/c1a11/page.htm" title="标题里的年份把日期带到未来">标题里的年份把日期带到未来</a></li>
+	  <li><span class="news_meta">%s</span><a href="/2099/0101/c1a12/page.htm" title="路径也在未来的条目标题">路径也在未来的条目标题</a></li>
+	  <li><span class="news_meta">2026-12-01</span><a href="/2026/1201/c1a13/page.htm" title="正常条目的标题">正常条目的标题</a></li>
+	</ul></body></html>`, future, future)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, page)
+	}))
+	defer server.Close()
+	source := mustSource(t, Source{ID: "site", Name: "站点", Category: "其他", URL: server.URL + "/list.htm", Evidence: EvidenceRead})
+	results := FetchAll(context.Background(), Options{Sources: []Source{source}})
+	result := results[0]
+	if !result.OK() || result.Count != 2 || result.FutureDropped != 1 {
+		t.Fatalf("未来日期处理不对: %+v", result)
+	}
+	for _, item := range result.Items {
+		if item.Date > campusToday() {
+			t.Fatalf("不该留下未来日期: %+v", item)
+		}
+	}
+	var fallback bool
+	for _, item := range result.Items {
+		if item.URL == server.URL+"/2026/1201/c1a11/page.htm" {
+			fallback = item.Date == "2026-12-01" && item.DateSource == "url"
+		}
+	}
+	if !fallback {
+		t.Fatalf("文字日期在未来时应改用路径日期: %+v", result.Items)
+	}
+}

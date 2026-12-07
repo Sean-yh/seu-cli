@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -48,11 +49,13 @@ type Source struct {
 	// HrefPattern 覆盖默认的文章链接判定，只保留匹配的链接。
 	HrefPattern string `json:"href_pattern,omitempty"`
 	// MaxItems 限制单个源最多保留的条目数（按日期从新到旧），用于单页条目过多的归档型栏目。
-	MaxItems int      `json:"max_items,omitempty"`
-	Encoding string   `json:"encoding,omitempty"`
-	Evidence string   `json:"evidence"`
-	Note     string   `json:"note,omitempty"`
-	Tags     []string `json:"tags,omitempty"`
+	MaxItems int `json:"max_items,omitempty"`
+	// AllowHosts 放行 seu.edu.cn 之外的详情域名，例如学院讲座只发在微信公众号时。
+	AllowHosts []string `json:"allow_hosts,omitempty"`
+	Encoding   string   `json:"encoding,omitempty"`
+	Evidence   string   `json:"evidence"`
+	Note       string   `json:"note,omitempty"`
+	Tags       []string `json:"tags,omitempty"`
 
 	href *regexp.Regexp
 }
@@ -74,6 +77,35 @@ type Item struct {
 	// DateSource 说明日期来自页面文字（text）还是链接路径（url）。
 	DateSource string `json:"date_source"`
 	FirstSeen  string `json:"first_seen,omitempty"`
+	// AlsoIn 列出同一篇文章同时出现的其他通知源，用于跨源去重后的溯源。
+	AlsoIn []string `json:"also_in,omitempty"`
+}
+
+// Dedupe 跨源合并同一篇文章：同一篇文章常被多个栏目同时挂出，
+// 保留先出现的一条，把其余来源记在 AlsoIn 里。
+func Dedupe(items []Item) []Item {
+	kept := make([]Item, 0, len(items))
+	index := map[string]int{}
+	for _, item := range items {
+		key := identityOf(item.URL)
+		if position, seen := index[key]; seen {
+			if kept[position].Source != item.Source && !slices.Contains(kept[position].AlsoIn, item.Source) {
+				kept[position].AlsoIn = append(kept[position].AlsoIn, item.Source)
+			}
+			continue
+		}
+		index[key] = len(kept)
+		kept = append(kept, item)
+	}
+	return kept
+}
+
+func identityOf(raw string) string {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	return identity(parsed)
 }
 
 func itemID(source, url string) string {
@@ -180,6 +212,12 @@ func (s *Source) validate() error {
 	}
 	if s.MaxItems < 0 || s.MaxItems > 500 {
 		return errors.New("max_items 必须在 0 到 500 之间。")
+	}
+	for _, host := range s.AllowHosts {
+		host = strings.TrimSpace(host)
+		if host == "" || strings.ContainsAny(host, "/:") {
+			return fmt.Errorf("allow_hosts 只能写域名: %q", host)
+		}
 	}
 	if s.Pages > 1 && !strings.Contains(s.PageTemplate, "{n}") {
 		return errors.New("pages 大于 1 时 page_template 必须包含 {n}。")

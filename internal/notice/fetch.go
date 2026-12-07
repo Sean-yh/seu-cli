@@ -54,7 +54,11 @@ type Result struct {
 	Pages      int    `json:"pages"`
 	Count      int    `json:"count"`
 	Undated    int    `json:"undated_dropped,omitempty"`
-	Items      []Item `json:"items,omitempty"`
+	// TitleRejected 是标题长度不合规或形如联系方式而被丢弃的链接数。
+	TitleRejected int `json:"title_rejected,omitempty"`
+	// FutureDropped 是因日期落在未来而被丢弃的条目数。
+	FutureDropped int    `json:"future_dropped,omitempty"`
+	Items         []Item `json:"items,omitempty"`
 }
 
 // OK 表示该源本次采集成功。
@@ -121,6 +125,9 @@ func fetchSource(ctx context.Context, client *http.Client, agent string, source 
 	var items []Item
 	seen := map[string]bool{}
 	undated := 0
+	rejected := 0
+	future := 0
+	today := campusToday()
 	var failure *Result
 	for index, page := range pages {
 		if index > 0 {
@@ -138,8 +145,10 @@ func fetchSource(ctx context.Context, client *http.Client, agent string, source 
 			}
 			continue
 		}
-		found, dropped, err := Extract(page, decode(body, contentType, source.Encoding), source)
+		stats, err := ExtractDetailed(page, decode(body, contentType, source.Encoding), source)
+		found, dropped := stats.Items, stats.Undated
 		undated += dropped
+		rejected += stats.TitleRejected
 		if err != nil {
 			if failure == nil {
 				failed := result
@@ -153,17 +162,29 @@ func fetchSource(ctx context.Context, client *http.Client, agent string, source 
 				continue
 			}
 			seen[item.URL] = true
+			// 通知不可能发布在未来：文字日期落在未来说明取到了标题或摘要里的年份。
+			// 这时改用链接路径里的日期，路径里也没有就丢掉。
+			if item.Date > today {
+				if fallback := urlDateOf(item.URL); fallback != "" && fallback <= today {
+					item.Date, item.DateSource = fallback, "url"
+				} else {
+					future++
+					continue
+				}
+			}
 			items = append(items, item)
 		}
 	}
 	result.Undated = undated
+	result.TitleRejected = rejected
+	result.FutureDropped = future
 	if len(items) == 0 {
 		if failure != nil {
 			result.State, result.Message = failure.State, failure.Message
 			return result
 		}
 		result.State = StateParseEmpty
-		result.Message = fmt.Sprintf("%s（另有 %d 条链接没有日期）", ErrNoItems.Error(), undated)
+		result.Message = fmt.Sprintf("%s（另有 %d 条链接没有日期，%d 条标题不合规）", ErrNoItems.Error(), undated, rejected)
 		return result
 	}
 	slices.SortFunc(items, func(a, b Item) int {
@@ -179,6 +200,26 @@ func fetchSource(ctx context.Context, client *http.Client, agent string, source 
 	result.Count = len(items)
 	result.Items = items
 	return result
+}
+
+func urlDateOf(raw string) string {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	if match := urlDate.FindStringSubmatch(parsed.Path); match != nil {
+		return match[1] + "-" + match[2] + "-" + match[3]
+	}
+	return ""
+}
+
+// campusToday 返回上海时间的今天，通知日期一律按上海时间比较。
+func campusToday() string {
+	location, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		return time.Now().Format("2006-01-02")
+	}
+	return time.Now().In(location).Format("2006-01-02")
 }
 
 func pageURLs(source Source) ([]string, error) {

@@ -1,0 +1,100 @@
+{
+  "batch": "extra",
+  "sources": [
+    {
+      "id": "zwc-news",
+      "name": "总务处 新闻资讯",
+      "category": "后勤",
+      "site": "总务处",
+      "url": "https://zwc.seu.edu.cn/60881/list.htm",
+      "evidence": "cli_read",
+      "note": "总务处与后勤党委的动态报道：干部任免、美食活动、后勤服务举措。偏新闻而非事务通知，重大安排仍看 zwc-notices。锚点内含标题与摘要，标题取内层 news_title1。",
+      "tags": ["后勤", "动态", "新闻"]
+    },
+    {
+      "id": "bwc-news",
+      "name": "保卫处 新闻动态",
+      "category": "保卫",
+      "site": "保卫处",
+      "url": "https://bwc.seu.edu.cn/3026/list.htm",
+      "evidence": "cli_read",
+      "note": "保卫处工作动态与党建活动报道，含安保队伍比武、同行调研等。事务性通告看 bwc-traffic 与 bwc-household。",
+      "tags": ["保卫", "动态", "新闻"]
+    },
+    {
+      "id": "nic-notices",
+      "name": "网络与信息中心 通知公告",
+      "category": "后勤",
+      "site": "网络与信息中心",
+      "url": "https://nic.seu.edu.cn/index/tzgg.htm",
+      "evidence": "cli_read",
+      "note": "校园网络与信息系统维护、断网、设备升级通知，以及中心岗位招聘公示。日期由页面的「日 + 年-月」两块拼出，不取正文里的维护窗口日期。分页是倒序编号，只取首页。",
+      "tags": ["网络", "维护", "断网"]
+    },
+    {
+      "id": "nic-dynamics",
+      "name": "网络与信息中心 部门动态",
+      "category": "其他",
+      "site": "网络与信息中心",
+      "url": "https://nic.seu.edu.cn/index/bmdt.htm",
+      "evidence": "cli_read",
+      "note": "信息化工作动态与同行交流报道，含网络安全宣传周讲座等。",
+      "tags": ["信息化", "动态"]
+    },
+    {
+      "id": "electronic-academic",
+      "name": "电子科学与工程学院 学术交流",
+      "category": "讲座",
+      "site": "电子科学与工程学院",
+      "url": "https://electronic.seu.edu.cn/54635/list.htm",
+      "allow_hosts": ["mp.weixin.qq.com"],
+      "evidence": "cli_read",
+      "note": "微·电学术沙龙等讲座预告，详情只发在学院微信公众号，因此放行 mp.weixin.qq.com。",
+      "tags": ["讲座", "沙龙", "微信公众号"]
+    },
+    {
+      "id": "med-academic",
+      "name": "医学院 学术活动",
+      "category": "讲座",
+      "site": "医学院",
+      "url": "https://med.seu.edu.cn/8757/list.htm",
+      "allow_hosts": ["mp.weixin.qq.com"],
+      "evidence": "cli_read",
+      "note": "医学院学术讲座与论坛预告，详情在学院微信公众号。",
+      "tags": ["讲座", "医学", "微信公众号"]
+    },
+    {
+      "id": "rwxy-research",
+      "name": "人文学院 科研活动",
+      "category": "讲座",
+      "site": "人文学院",
+      "url": "https://rwxy.seu.edu.cn/kyhd/list.htm",
+      "allow_hosts": ["mp.weixin.qq.com"],
+      "evidence": "cli_read",
+      "note": "人文学院学术讲座、青年哲学家论坛等预告，详情在学院微信公众号。",
+      "tags": ["讲座", "人文", "微信公众号"]
+    },
+    {
+      "id": "marxism-academic",
+      "name": "马克思主义学院 学术活动",
+      "category": "讲座",
+      "site": "马克思主义学院",
+      "url": "https://marxism.seu.edu.cn/23309/list.htm",
+      "allow_hosts": ["mp.weixin.qq.com"],
+      "evidence": "cli_read",
+      "note": "马克思主义学院学术讲座与理论论坛预告，详情在学院微信公众号。",
+      "tags": ["讲座", "思政", "微信公众号"]
+    },
+    {
+      "id": "me-lectures",
+      "name": "机械工程学院 讲座预告",
+      "category": "讲座",
+      "site": "机械工程学院",
+      "url": "https://me.seu.edu.cn/xslt/list.htm",
+      "allow_hosts": ["mp.weixin.qq.com"],
+      "evidence": "cli_read",
+      "note": "机械工程学院讲座预告，详情在学院微信公众号。",
+      "tags": ["讲座", "机械", "微信公众号"]
+    }
+  ]
+}

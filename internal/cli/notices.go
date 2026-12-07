@@ -134,6 +134,12 @@ func (f *noticeFilter) collect(results []notice.Result, from, to string) ([]noti
 		if result.Undated > 0 {
 			entry["undated_dropped"] = result.Undated
 		}
+		if result.TitleRejected > 0 {
+			entry["title_rejected"] = result.TitleRejected
+		}
+		if result.FutureDropped > 0 {
+			entry["future_dropped"] = result.FutureDropped
+		}
 		if result.Message != "" {
 			entry["message"] = result.Message
 		}
@@ -157,6 +163,8 @@ func (f *noticeFilter) collect(results []notice.Result, from, to string) ([]noti
 		}
 		return strings.Compare(a.Title, b.Title)
 	})
+	// 同一篇文章常被多个栏目同时挂出，输出前跨源合并，来源记在 also_in 里。
+	items = notice.Dedupe(items)
 	if f.limit > 0 && len(items) > f.limit {
 		items = items[:f.limit]
 	}
@@ -318,6 +326,7 @@ func addNoticeSync(group *cobra.Command, commands *registry) {
 				fresh = append(fresh, item)
 			}
 		}
+		fresh = notice.Dedupe(fresh)
 		items, report, failures := filter.collect(results, from, to)
 		ok := 0
 		for _, entry := range results {
@@ -370,6 +379,7 @@ func addNoticeList(group *cobra.Command, commands *registry) {
 				items = append(items, item)
 			}
 		}
+		items = notice.Dedupe(items)
 		if filter.limit > 0 && len(items) > filter.limit {
 			items = items[:filter.limit]
 		}
@@ -412,6 +422,7 @@ func addNoticeDigest(group *cobra.Command, commands *registry) {
 					items = append(items, item)
 				}
 			}
+			items = notice.Dedupe(items)
 		} else {
 			sources, err := filter.load()
 			if err != nil {

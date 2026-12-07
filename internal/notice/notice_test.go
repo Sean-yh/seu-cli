@@ -134,3 +134,37 @@ func TestSourceRejectsBadMaxItems(t *testing.T) {
 		}
 	}
 }
+
+func TestSourceRejectsBadAllowHosts(t *testing.T) {
+	for _, host := range []string{"", "https://mp.weixin.qq.com", "mp.weixin.qq.com:443", "a/b"} {
+		source := Source{
+			ID: "a", Name: "n", Category: "讲座",
+			URL: "https://a.seu.edu.cn/list.htm", Evidence: EvidenceRead,
+			AllowHosts: []string{host},
+		}
+		if err := source.validate(); err == nil {
+			t.Fatalf("accepted allow_hosts %q", host)
+		}
+	}
+}
+
+func TestDedupeCollapsesAcrossSources(t *testing.T) {
+	items := []Item{
+		{ID: "1", Source: "arts-notices", SourceName: "艺术学院 通知公告", Title: "讲座通知", URL: "https://arts.seu.edu.cn/2026/0713/c69635a576670/page.htm", Date: "2026-07-13"},
+		{ID: "2", Source: "arts-academic", SourceName: "艺术学院 讲座与论坛", Title: "讲座通知", URL: "https://arts.seu.edu.cn/2026/0713/c69635a576670/page.htm", Date: "2026-07-13"},
+		{ID: "3", Source: "arts-academic", SourceName: "艺术学院 讲座与论坛", Title: "另一场讲座", URL: "https://arts.seu.edu.cn/2026/0717/c69635a577719/page.htm", Date: "2026-07-17"},
+	}
+	deduped := Dedupe(items)
+	if len(deduped) != 2 {
+		t.Fatalf("同一链接应合并: %+v", deduped)
+	}
+	if deduped[0].Source != "arts-notices" || len(deduped[0].AlsoIn) != 1 || deduped[0].AlsoIn[0] != "arts-academic" {
+		t.Fatalf("来源应记在 also_in: %+v", deduped[0])
+	}
+	if deduped[1].AlsoIn != nil {
+		t.Fatalf("没有重复的条目不该有 also_in: %+v", deduped[1])
+	}
+	if len(Dedupe(nil)) != 0 {
+		t.Fatal("空输入应返回空结果")
+	}
+}
