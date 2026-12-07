@@ -233,6 +233,16 @@ func addNoticeSources(group *cobra.Command, commands *registry) {
 			if source.HrefPattern != "" {
 				entry["href_pattern"] = source.HrefPattern
 			}
+			if source.MaxItems > 0 {
+				entry["max_items"] = source.MaxItems
+			}
+			if len(source.AllowHosts) > 0 {
+				entry["allow_hosts"] = source.AllowHosts
+			}
+			if source.Format == "json" {
+				entry["format"] = "json"
+				entry["items_path"] = source.ItemsPath
+			}
 			if source.Note != "" {
 				entry["note"] = source.Note
 			}

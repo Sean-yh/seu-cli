@@ -52,10 +52,20 @@ type Source struct {
 	MaxItems int `json:"max_items,omitempty"`
 	// AllowHosts 放行 seu.edu.cn 之外的详情域名，例如学院讲座只发在微信公众号时。
 	AllowHosts []string `json:"allow_hosts,omitempty"`
-	Encoding   string   `json:"encoding,omitempty"`
-	Evidence   string   `json:"evidence"`
-	Note       string   `json:"note,omitempty"`
-	Tags       []string `json:"tags,omitempty"`
+	// 以下字段只用于 JSON 接口型通知源（format 为 json）。
+	Format      string            `json:"format,omitempty"`
+	ItemsPath   string            `json:"items_path,omitempty"`
+	TitleField  string            `json:"title_field,omitempty"`
+	DateField   string            `json:"date_field,omitempty"`
+	URLField    string            `json:"url_field,omitempty"`
+	URLTemplate string            `json:"url_template,omitempty"`
+	IDField     string            `json:"id_field,omitempty"`
+	Method      string            `json:"method,omitempty"`
+	Form        map[string]string `json:"form,omitempty"`
+	Encoding    string            `json:"encoding,omitempty"`
+	Evidence    string            `json:"evidence"`
+	Note        string            `json:"note,omitempty"`
+	Tags        []string          `json:"tags,omitempty"`
 
 	href *regexp.Regexp
 }
@@ -185,6 +195,46 @@ func LoadSources(dir string) ([]Source, error) {
 
 var idPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
+// validateJSON 校核 JSON 接口型源的必填项，避免写错字段后静默抓不到。
+func (s *Source) validateJSON() error {
+	switch s.Format {
+	case "", "html", "json":
+	default:
+		return fmt.Errorf("format 只能是 html 或 json: %q", s.Format)
+	}
+	if s.Method != "" && s.Method != "GET" && s.Method != "POST" {
+		return fmt.Errorf("method 只能是 GET 或 POST: %q", s.Method)
+	}
+	if s.Format != "json" {
+		if s.ItemsPath != "" || s.TitleField != "" || s.DateField != "" || s.URLField != "" ||
+			s.URLTemplate != "" || s.IDField != "" || len(s.Form) > 0 {
+			return errors.New("items_path 等接口字段只能在 format 为 json 时使用。")
+		}
+		return nil
+	}
+	if s.ItemsPath == "" || s.TitleField == "" || s.DateField == "" {
+		return errors.New("format 为 json 时必须给出 items_path、title_field 和 date_field。")
+	}
+	if s.URLField == "" && s.URLTemplate == "" {
+		return errors.New("format 为 json 时必须给出 url_field 或 url_template。")
+	}
+	if s.URLTemplate != "" {
+		if !strings.Contains(s.URLTemplate, "{id}") {
+			return errors.New("url_template 必须包含 {id}。")
+		}
+		if s.IDField == "" {
+			return errors.New("使用 url_template 时必须给出 id_field。")
+		}
+	}
+	if s.Pages > 1 {
+		return errors.New("JSON 接口源不支持 pages 翻页，请在 form 里表达分页参数。")
+	}
+	if s.HrefPattern != "" {
+		return errors.New("JSON 接口源不支持 href_pattern。")
+	}
+	return nil
+}
+
 func (s *Source) validate() error {
 	s.ID = strings.TrimSpace(s.ID)
 	s.Name = strings.TrimSpace(s.Name)
@@ -218,6 +268,9 @@ func (s *Source) validate() error {
 		if host == "" || strings.ContainsAny(host, "/:") {
 			return fmt.Errorf("allow_hosts 只能写域名: %q", host)
 		}
+	}
+	if err := s.validateJSON(); err != nil {
+		return err
 	}
 	if s.Pages > 1 && !strings.Contains(s.PageTemplate, "{n}") {
 		return errors.New("pages 大于 1 时 page_template 必须包含 {n}。")

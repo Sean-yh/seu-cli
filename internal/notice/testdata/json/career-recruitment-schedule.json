@@ -1,0 +1,218 @@
+{
+  "state": 1,
+  "msg": "操作成功",
+  "object": {
+    "newsPage": {
+      "pageNo": 1,
+      "pageSize": 20,
+      "totalPage": 1,
+      "count": 4,
+      "firstPage": true,
+      "lastPage": true,
+      "cauFrontPageStr": "<div class=\"dataNum\">共<span> 4 </span>条记录 <lable style='display:none;margin-left:10px;'>跳转到第 <input style='width:30px;height:auto;text-align:center;border: 1px solid#ccc;' type='text'oninput='if(value>1)value=1' value='1' onblur=\"if(this.value!=1)page(this.value,20,'');\"> 页 </lable></div><ul class=\"fPage\"><li><a class=\"next prev\" ><em>上一页</em></a></li><li><li class=\"active\"><a href=\"javascript:\">1</a></li>\n</li><li><a class=\"next\" ><em>下一页</em></a></li></ul>",
+      "list": [
+        {
+          "updateDate": "2026-07-03 08:53",
+          "color": "",
+          "keywords": "",
+          "category": {
+            "name": "招聘安排",
+            "module": "article",
+            "url": "/frontpage/seu/html/newsList.html?id=212393d0b11141d69ff3f89569648b1f",
+            "id": "212393d0b11141d69ff3f89569648b1f",
+            "showModes": "0"
+          },
+          "link": "https://jwc.seu.edu.cn/dndx2026w2027xnxl/list.htm",
+          "description": "",
+          "imageSrc": "",
+          "title": "东南大学校历",
+          "isExternalLink": true,
+          "hasAttachment": false,
+          "fileUrl": "",
+          "id": "03b007a2fe984e93ba473649ba98eed5",
+          "createDate": "2025-12-24 14:10",
+          "image": "",
+          "releaseDate": "2025-12-24 14:09",
+          "createDateStr": "2025-12-24 14:10",
+          "weight": 999,
+          "url": "https://jwc.seu.edu.cn/dndx2026w2027xnxl/list.htm",
+          "hits": 6,
+          "subtitle": "",
+          "name": "东南大学校历",
+          "publisher": "东南大学就业指导中心"
+        },
+        {
+          "updateDate": "2026-08-31 13:39",
+          "color": "",
+          "keywords": "",
+          "category": {
+            "name": "招聘安排",
+            "module": "article",
+            "url": "/frontpage/seu/html/newsList.html?id=0b1deb79660646958315febe4e3606ab",
+            "id": "0b1deb79660646958315febe4e3606ab",
+            "showModes": "0"
+          },
+          "link": "https://mp.weixin.qq.com/s/1LUnLrtYI5ACi2cxKGK2QQ",
+          "description": "",
+          "imageSrc": "",
+          "title": "东南大学2026年秋季校园招聘工作安排",
+          "isExternalLink": true,
+          "hasAttachment": false,
+          "fileUrl": "",
+          "id": "a05eca7d21ea49c1b987ea7032bb20e9",
+          "createDate": "2026-08-25 11:17",
+          "image": "",
+          "releaseDate": "2026-08-24 11:16",
+          "createDateStr": "2026-08-25 11:17",
+          "weight": 0,
+          "url": "https://mp.weixin.qq.com/s/1LUnLrtYI5ACi2cxKGK2QQ",
+          "hits": 16,
+          "subtitle": "",
+          "name": "东南大学2026年秋季校园招聘工作安排",
+          "publisher": "东南大学就业指导中心"
+        },
+        {
+          "updateDate": "2026-05-18 09:35",
+          "color": "",
+          "keywords": "",
+          "category": {
+            "name": "招聘安排",
+            "module": "article",
+            "url": "/frontpage/seu/html/newsList.html?id=212393d0b11141d69ff3f89569648b1f",
+            "id": "212393d0b11141d69ff3f89569648b1f",
+            "showModes": "0"
+          },
+          "link": "https://mp.weixin.qq.com/s/tWWNm9mHKXRhf56KR0f59A",
+          "description": "",
+          "imageSrc": "",
+          "title": "东南大学2026年春季校园招聘工作安排",
+          "isExternalLink": true,
+          "hasAttachment": false,
+          "fileUrl": "",
+          "id": "0b3d77512457487f8e9e0958ce9887e4",
+          "createDate": "2026-01-22 08:52",
+          "image": "",
+          "releaseDate": "2026-01-22 08:50",
+          "createDateStr": "2026-01-22 08:52",
+          "weight": 0,
+          "url": "https://mp.weixin.qq.com/s/tWWNm9mHKXRhf56KR0f59A",
+          "hits": 8,
+          "subtitle": "",
+          "name": "东南大学2026年春季校园招聘工作安排",
+          "publisher": "东南大学就业指导中心"
+        },
+        {
+          "updateDate": "2025-12-02 16:52",
+          "color": "",
+          "keywords": "",
+          "category": {
+            "name": "招聘安排",
+            "module": "article",
+            "url": "/frontpage/seu/html/newsList.html?id=0b1deb79660646958315febe4e3606ab",
+            "id": "0b1deb79660646958315febe4e3606ab",
+            "showModes": "0"
+          },
+          "link": "https://mp.weixin.qq.com/s/9d-FTlrQW6Ak3QpSnsbxhQ",
+          "description": "",
+          "imageSrc": "",
+          "title": "东南大学2025年秋季校园招聘工作安排",
+          "isExternalLink": true,
+          "hasAttachment": false,
+          "fileUrl": "",
+          "id": "9f53b158228747a1a7c97f6f683d7d9e",
+          "createDate": "2025-12-02 16:52",
+          "image": "",
+          "releaseDate": "2025-08-27 16:51",
+          "createDateStr": "2025-12-02 16:52",
+          "weight": 0,
+          "url": "https://mp.weixin.qq.com/s/9d-FTlrQW6Ak3QpSnsbxhQ",
+          "hits": 6,
+          "subtitle": "",
+          "name": "东南大学2025年秋季校园招聘工作安排",
+          "publisher": "东南大学就业指导中心"
+        }
+      ]
+    },
+    "parentCategory": {
+      "id": "f1d38deca34948b6ab3fee89976df74a",
+      "name": "单位导航",
+      "ename": "",
+      "url": "javascript:void(0);",
+      "imageSrc": "",
+      "module": ""
+    },
+    "category": {
+      "id": "212393d0b11141d69ff3f89569648b1f",
+      "name": "招聘安排",
+      "ename": "",
+      "url": "/frontpage/seu/html/newsList.html?id=212393d0b11141d69ff3f89569648b1f",
+      "imageSrc": "",
+      "module": "article",
+      "keywords": "",
+      "description": "",
+      "showModes": "0"
+    },
+    "xdsSiblingCategoryList": [
+      {
+        "id": "418ee5d7e1d14b9da30c43fbf28dcc50",
+        "name": "了解学校",
+        "ename": "",
+        "url": "/frontpage/seu/html/newsList.html?id=584373941072465aaa9db0b01f716e30",
+        "imageSrc": "",
+        "module": "",
+        "checked": false,
+        "type": ""
+      },
+      {
+        "id": "d5968c9e02e74651891dff01dd3ab49b",
+        "name": "招聘指南",
+        "ename": "",
+        "url": "/frontpage/seu/html/newsList.html?id=d5968c9e02e74651891dff01dd3ab49b",
+        "imageSrc": "",
+        "module": "article",
+        "checked": false,
+        "type": "article"
+      },
+      {
+        "id": "212393d0b11141d69ff3f89569648b1f",
+        "name": "招聘安排",
+        "ename": "",
+        "url": "/frontpage/seu/html/newsList.html?id=212393d0b11141d69ff3f89569648b1f",
+        "imageSrc": "",
+        "module": "article",
+        "checked": true,
+        "type": "article"
+      },
+      {
+        "id": "ef78b93e6fbe46ee927c04e7ecae1ef7",
+        "name": "场地信息",
+        "ename": "",
+        "url": "/frontpage/seu/html/newsList.html?id=ef78b93e6fbe46ee927c04e7ecae1ef7",
+        "imageSrc": "",
+        "module": "article",
+        "checked": false,
+        "type": "article"
+      },
+      {
+        "id": "a9be238d22b74453b23a901d07bea563",
+        "name": "招聘预约",
+        "ename": "",
+        "url": "/a/common/corporation/recruitmentfair/",
+        "imageSrc": "",
+        "module": "",
+        "checked": false,
+        "type": ""
+      },
+      {
+        "id": "a6ea27dca541498e814b4ea37ab5f469",
+        "name": "电子签约系统",
+        "ename": "",
+        "url": "https://www.91job.org.cn/dwpage/qyzx/qysq",
+        "imageSrc": "",
+        "module": "",
+        "checked": false,
+        "type": ""
+      }
+    ]
+  }
+}

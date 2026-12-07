@@ -136,7 +136,7 @@ func fetchSource(ctx context.Context, client *http.Client, agent string, source 
 			case <-ctx.Done():
 			}
 		}
-		body, contentType, err := get(ctx, client, agent, page)
+		body, contentType, err := request(ctx, client, agent, page, source)
 		if err != nil {
 			if failure == nil {
 				failed := result
@@ -145,7 +145,12 @@ func fetchSource(ctx context.Context, client *http.Client, agent string, source 
 			}
 			continue
 		}
-		stats, err := ExtractDetailed(page, decode(body, contentType, source.Encoding), source)
+		var stats Stats
+		if source.Format == "json" {
+			stats, err = extractJSON(page, decode(body, contentType, source.Encoding), source)
+		} else {
+			stats, err = ExtractDetailed(page, decode(body, contentType, source.Encoding), source)
+		}
 		found, dropped := stats.Items, stats.Undated
 		undated += dropped
 		rejected += stats.TitleRejected
@@ -238,10 +243,25 @@ func pageURLs(source Source) ([]string, error) {
 	return pages, nil
 }
 
-func get(ctx context.Context, client *http.Client, agent, page string) ([]byte, string, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, page, nil)
+// request 按源的配置发 GET 或带表单的 POST，JSON 接口型源需要 POST。
+func request(ctx context.Context, client *http.Client, agent, page string, source Source) ([]byte, string, error) {
+	method := http.MethodGet
+	var payload io.Reader
+	if source.Method == "POST" {
+		method = http.MethodPost
+		form := url.Values{}
+		for key, value := range source.Form {
+			form.Set(key, value)
+		}
+		payload = strings.NewReader(form.Encode())
+	}
+	request, err := http.NewRequestWithContext(ctx, method, page, payload)
 	if err != nil {
 		return nil, "", err
+	}
+	if method == http.MethodPost {
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.Header.Set("X-Requested-With", "XMLHttpRequest")
 	}
 	request.Header.Set("User-Agent", agent)
 	request.Header.Set("Accept", "text/html,application/xhtml+xml")

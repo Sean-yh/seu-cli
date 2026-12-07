@@ -127,7 +127,10 @@ seu-cli notices list --days 30              # 读本地已同步的通知，不�
 - 状态文件默认在 `~/.seu-cli/notices.json`，目录与文件都只对本人可读，可用 `--state-dir` 或环境变量 `SEU_CLI_STATE_DIR` 改位置。通知里可能带学号、金额等信息，默认不外发。
 - `digest` 默认看最近 7 天（含当天）；看本周讲座用 `seu-cli notices digest --category 讲座`。
 - 结果里的 `sources` 给出每个源本次的状态：`ok`、`http_error`、`network_error`、`timeout`、`parse_empty`、`bad_source`。`parse_empty` 表示页面结构变了或内容由脚本渲染，**不是**「今天没有通知」；`state` 为 `partial` 时部分源失败，`errors` 列出失败源。
-- 通知源登记在包内的 `internal/notice/sources/*.json`。想在本机加源而不重新编译，把自己的 JSON 放到一个目录，用 `--sources-dir <目录>` 读取；格式与内置文件一致。除 `id`、`name`、`category`、`url`、`evidence`、`note` 外，可用 `site`、`tags`、`pages` + `page_template`（含 `{n}`，n 从 2 开始）、`href_pattern`（只保留匹配的详情链接）、`max_items`（单源最多保留的最新条数）、`encoding`。
+- 通知源登记在包内的 `internal/notice/sources/*.json`。想在本机加源而不重新编译，把自己的 JSON 放到一个目录，用 `--sources-dir <目录>` 读取；格式与内置文件一致。除 `id`、`name`、`category`、`url`、`evidence`、`note` 外，可用 `site`、`tags`、`pages` + `page_template`（含 `{n}`，n 从 2 开始）、`href_pattern`（只保留匹配的详情链接）、`max_items`（单源最多保留的最新条数）、`allow_hosts`（放行 `seu.edu.cn` 之外的详情域名，例如学院讲座只发在微信公众号）、`encoding`。
+- 列表由接口返回、页面本身没有条目的站点（就业办、大型仪器平台）用 JSON 源：`"format": "json"` 加 `items_path`（点号路径，如 `object.newsPage.list`）、`title_field`、`date_field`，链接用 `url_field` 或 `url_template`（含 `{id}`，配合 `id_field`）；接口只接受 POST 时再加 `"method": "POST"` 和 `form`。
+- 输出按文章身份跨源去重：同一篇通知挂在多个栏目时只保留一条，其余来源记在条目的 `also_in` 里。
+- `sources` 里每个源还会给出 `undated_dropped`（有标题但没日期）、`title_rejected`（标题长度不合规或形如电话、邮箱）和 `future_dropped`（日期落在未来）三个计数，用来区分「真的没通知」和「解析没抓到」。
 - 只登记实测能抓到的公开页面。抓取频率保持克制，不绕验证码，不抓需要登录的内容。
 
 ## Agent 调用

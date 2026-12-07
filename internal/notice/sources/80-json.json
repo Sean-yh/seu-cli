@@ -1,0 +1,91 @@
+{
+  "batch": "json",
+  "sources": [
+    {
+      "id": "career-important-notices",
+      "name": "就业办 重要通知",
+      "category": "就业",
+      "site": "就业办公室",
+      "url": "https://career.seu.edu.cn/f/newsCenter/ajax_thisNewsAndSiblingCategoryList?categoryId=0b1deb79660646958315febe4e3606ab&pageNo=1&pageSize=20",
+      "format": "json",
+      "items_path": "object.newsPage.list",
+      "title_field": "title",
+      "date_field": "releaseDate",
+      "url_field": "url",
+      "allow_hosts": [
+        "mp.weixin.qq.com"
+      ],
+      "evidence": "cli_read",
+      "note": "就业办公室「重要通知」栏目：校园招聘工作安排、招聘会、生源信息等。就业办整站是 JSON 接口，页面本身没有条目，只能走接口（GET 带 categoryId 参数）；部分通知详情发在微信公众号，因此放行 mp.weixin.qq.com。",
+      "tags": [
+        "就业",
+        "招聘",
+        "接口"
+      ]
+    },
+    {
+      "id": "career-recruitment-notices",
+      "name": "就业办 招聘公告",
+      "category": "就业",
+      "site": "就业办公室",
+      "url": "https://career.seu.edu.cn/f/newsCenter/ajax_thisNewsAndSiblingCategoryList?categoryId=c9be25dc82a74766b2600a09ff8e5c45&pageNo=1&pageSize=20",
+      "format": "json",
+      "items_path": "object.newsPage.list",
+      "title_field": "title",
+      "date_field": "releaseDate",
+      "url_field": "url",
+      "allow_hosts": [
+        "mp.weixin.qq.com"
+      ],
+      "evidence": "cli_read",
+      "note": "就业办「招聘公告」栏目：各地单位与企业的校园招聘公告。",
+      "tags": [
+        "就业",
+        "招聘公告",
+        "接口"
+      ]
+    },
+    {
+      "id": "career-recruitment-schedule",
+      "name": "就业办 招聘安排",
+      "category": "就业",
+      "site": "就业办公室",
+      "url": "https://career.seu.edu.cn/f/newsCenter/ajax_thisNewsAndSiblingCategoryList?categoryId=212393d0b11141d69ff3f89569648b1f&pageNo=1&pageSize=20",
+      "format": "json",
+      "items_path": "object.newsPage.list",
+      "title_field": "title",
+      "date_field": "releaseDate",
+      "url_field": "url",
+      "allow_hosts": [
+        "mp.weixin.qq.com"
+      ],
+      "evidence": "cli_read",
+      "note": "就业办「招聘安排」栏目：校历、秋季招聘工作时间安排等。",
+      "tags": [
+        "就业",
+        "招聘安排",
+        "接口"
+      ]
+    },
+    {
+      "id": "dxyq-notices",
+      "name": "大型仪器共享平台 通知公告",
+      "category": "其他",
+      "site": "大型仪器共享平台",
+      "url": "https://dxyq.seu.edu.cn/ajax/noticeList.action?start=0&limit=20&type=1",
+      "format": "json",
+      "items_path": "notices.rows",
+      "title_field": "title",
+      "date_field": "date",
+      "id_field": "id",
+      "url_template": "https://dxyq.seu.edu.cn/notice!detail.action?id={id}",
+      "evidence": "cli_read",
+      "note": "大型仪器共享平台通知公告：测试费转账、系统上线等。列表由接口返回，条目本身不带链接，详情地址用 id 拼出。",
+      "tags": [
+        "仪器",
+        "科研平台",
+        "接口"
+      ]
+    }
+  ]
+}
