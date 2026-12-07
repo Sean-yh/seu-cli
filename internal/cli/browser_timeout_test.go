@@ -13,7 +13,12 @@ import (
 func TestBrowserTimeoutReportsJSON(t *testing.T) {
 	bin := t.TempDir()
 	marker := filepath.Join(bin, "finished")
+	// 进度行必须在读 stdin 之前就打印：机器繁忙时 fork/exec 加读管道可能超过超时预算，
+	// 那样超时收尾就拿不到进度，测试会假失败。
 	driver := `#!/bin/sh
+if [ -n "$SEU_CLI_TEST_PROGRESS" ]; then
+  printf '%s\n' "SEU_CLI_PROGRESS $SEU_CLI_TEST_PROGRESS"
+fi
 payload=$(cat)
 case "$payload" in
   *task.finish*)
@@ -21,9 +26,6 @@ case "$payload" in
     : > "$SEU_CLI_TEST_FINISHED"
     ;;
   *)
-    if [ -n "$SEU_CLI_TEST_PROGRESS" ]; then
-      printf '%s\n' "SEU_CLI_PROGRESS $SEU_CLI_TEST_PROGRESS"
-    fi
     exec sleep 5
     ;;
 esac
@@ -48,7 +50,7 @@ esac
 		t.Run(test.name, func(t *testing.T) {
 			_ = os.Remove(marker)
 			t.Setenv("SEU_CLI_TEST_PROGRESS", test.progress)
-			reply, err := callBrowser(context.Background(), "console.log('never')", object{"space": nil}, 300*time.Millisecond)
+			reply, err := callBrowser(context.Background(), "console.log('never')", object{"space": nil}, time.Second)
 			if err != nil {
 				t.Fatalf("timeout must not surface as an error: %v", err)
 			}
