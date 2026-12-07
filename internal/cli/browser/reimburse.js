@@ -501,7 +501,8 @@ async function reimburseRead(page, framePath, view) {
       if (state.state === "origin_unverified" && await atLogin(page)) {
         return { state: "login_required", reason: "signon_page" };
       }
-      if (state.state !== "loading") return state;
+      // 菜单切换是异步的：目标 frame 还没出现时继续等，到期限才下结论。
+      if (state.state !== "loading" && state.state !== "frame_not_loaded") return state;
     }
     if (await atLogin(page)) return { state: "login_required", reason: "signon_page" };
     await reimburseSleep();
@@ -511,9 +512,17 @@ async function reimburseRead(page, framePath, view) {
 }
 
 async function reimburseFollow(page, view) {
-  const found = await page.evaluate(reimburseMenuTarget, {
-    origin: reimburseOrigin, framePath: view.frame_path, label: view.menu_label,
-  }).catch(() => null);
+  // 目标 frame 出现之前一直重试：平台切菜单是异步的，只试一次必然踩空。
+  const deadline = Date.now() + reimburseWaitMs;
+  let found = null;
+  while (Date.now() < deadline) {
+    found = await page.evaluate(reimburseMenuTarget, {
+      origin: reimburseOrigin, framePath: view.frame_path, label: view.menu_label,
+    }).catch(() => null);
+    if (found && found.state !== "frame_not_loaded") break;
+    if (await atLogin(page)) return { state: "login_required", reason: "signon_page" };
+    await reimburseSleep();
+  }
   if (!found) return { state: "menu_item_not_found", label: view.menu_label, reason: "evaluate_failed" };
   if (found.state !== "ok") return found;
   const moved = await page.evaluate(reimburseFrameNavigate, {
