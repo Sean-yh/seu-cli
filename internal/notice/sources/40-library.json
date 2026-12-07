@@ -86,16 +86,6 @@
       "evidence": "cli_read",
       "note": "档案馆工作动态与支部活动报道，含史料捐赠、档案员归档培训、档案文献遗产入选等消息。",
       "tags": ["档案", "动态", "校史"]
-    },
-    {
-      "id": "jwc-master-lectures",
-      "name": "教务处 “六朝松”大师讲堂",
-      "category": "讲座",
-      "site": "教务处",
-      "url": "https://jwc.seu.edu.cn/lcsdjt/list.htm",
-      "evidence": "cli_read",
-      "note": "面向全校的“大师讲堂”系列学术讲座通知，由教务处主办、院士与知名学者主讲，标题统一带【“六朝松”大师讲堂】前缀。",
-      "tags": ["讲座", "院士", "学术论坛"]
     }
   ]
 }
