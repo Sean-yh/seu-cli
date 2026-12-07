@@ -190,34 +190,6 @@
       ]
     },
     {
-      "id": "yingxin-undergrad",
-      "name": "迎新网 本科生报到",
-      "category": "学生",
-      "site": "迎新网",
-      "url": "https://yingxin.seu.edu.cn/27744/list.htm",
-      "pages": 2,
-      "page_template": "https://yingxin.seu.edu.cn/27744/list{n}.htm",
-      "evidence": "cli_read",
-      "note": "本科新生报到须知、二次选拔、资助政策、户口与军训安排。",
-      "tags": [
-        "迎新",
-        "本科新生"
-      ]
-    },
-    {
-      "id": "yingxin-grad",
-      "name": "迎新网 研究生报到",
-      "category": "研究生",
-      "site": "迎新网",
-      "url": "https://yingxin.seu.edu.cn/27745/list.htm",
-      "evidence": "cli_read",
-      "note": "研究生新生报到须知、报到地点、绿色通道与入学指引；栏目只有 1 页。",
-      "tags": [
-        "迎新",
-        "研究生新生"
-      ]
-    },
-    {
       "id": "sbc-notices",
       "name": "实验室与设备管理处 通知公告",
       "category": "其他",
@@ -265,7 +237,7 @@
     {
       "id": "zcc-notices",
       "name": "资产管理处 通知公告",
-      "category": "其他",
+      "category": "后勤",
       "site": "资产管理处",
       "url": "https://zcc.seu.edu.cn/22723/list.htm",
       "pages": 2,
@@ -350,21 +322,6 @@
       "tags": [
         "讲座",
         "学术报告"
-      ]
-    },
-    {
-      "id": "jwc-master-forum",
-      "name": "“六朝松”大师讲堂",
-      "category": "讲座",
-      "site": "教务处",
-      "url": "https://jwc.seu.edu.cn/lcsdjt/list.htm",
-      "pages": 2,
-      "page_template": "https://jwc.seu.edu.cn/lcsdjt/list{n}.htm",
-      "evidence": "cli_read",
-      "note": "学校层面「六朝松」大师讲堂系列讲座预告，标题统一带【“六朝松”大师讲堂】前缀。",
-      "tags": [
-        "讲座",
-        "大师讲堂"
       ]
     }
   ]

@@ -34,26 +34,6 @@
       "tags": ["班车", "接驳车", "门禁", "场馆", "基建"]
     },
     {
-      "id": "zcc-notices",
-      "name": "资产管理处 通知公告",
-      "category": "后勤",
-      "site": "资产管理处",
-      "url": "https://zcc.seu.edu.cn/22723/list.htm",
-      "evidence": "cli_read",
-      "note": "校内房屋与商业网点招标意向、宾馆与资产评估机构选聘结果、全校设备家具资产管理工作检查等资产类公告。",
-      "tags": ["资产", "招标", "商业网点"]
-    },
-    {
-      "id": "sbc-notices",
-      "name": "实验室与设备管理处 通知公告",
-      "category": "后勤",
-      "site": "实验室与设备管理处",
-      "url": "https://sbc.seu.edu.cn/5554/list.htm",
-      "evidence": "cli_read",
-      "note": "实验室安全与环保、仪器设备采购与无纸化建账报销、实验教学项目申报、实验室信息统计等设备与实验室管理通知。",
-      "tags": ["实验室", "设备", "安全"]
-    },
-    {
       "id": "hospital-notices",
       "name": "校医院 通知公告",
       "category": "后勤",

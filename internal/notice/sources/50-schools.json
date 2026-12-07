@@ -517,20 +517,6 @@
       ]
     },
     {
-      "id": "cis-notices",
-      "name": "海外教育学院 通知公告",
-      "category": "学院",
-      "site": "海外教育学院",
-      "url": "https://cis.seu.edu.cn/47023/list.htm",
-      "pages": 2,
-      "page_template": "https://cis.seu.edu.cn/47023/list{n}.htm",
-      "evidence": "cli_read",
-      "note": "国际学生毕业审核、奖学金与招聘公告。",
-      "tags": [
-        "学院通知"
-      ]
-    },
-    {
       "id": "ic-notices",
       "name": "集成电路学院 通知公告",
       "category": "学院",

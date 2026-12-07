@@ -24,16 +24,6 @@
       "tags": ["团委", "团组织", "竞赛"]
     },
     {
-      "id": "hospital-notices",
-      "name": "校医院 通知公告",
-      "category": "后勤",
-      "site": "校医院",
-      "url": "https://hospital.seu.edu.cn/3927/list.htm",
-      "evidence": "cli_read",
-      "note": "校医院（东南大学医院）对外通知：寒暑假各医疗点值班安排、教职工健康体检、大病医疗互助、防控培训。栏目更新较慢，最近一条为 2025-11。",
-      "tags": ["校医院", "体检", "值班"]
-    },
-    {
       "id": "hospital-student-insurance",
       "name": "校医院 学生医保",
       "category": "学生",
