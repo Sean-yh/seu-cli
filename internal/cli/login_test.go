@@ -360,12 +360,17 @@ function makeDocument(current) {
     innerText: label,
     click: () => record("dom-click", { label }),
   }));
+  // 内嵌 iframe：同源（读得到 contentDocument）或跨源（读不到）。
+  const frames = (current.frames ?? []).map(frame => ({
+    contentDocument: frame.crossOrigin ? null : makeDocument(frame),
+  }));
   return {
     readyState: current.readyState ?? "complete",
     body: { innerText: current.text ?? "" },
     querySelectorAll(selector) {
       if (selector === 'input:not([type="hidden"])') return inputs.filter(field => field.type !== "hidden");
       if (selector === "button") return buttons;
+      if (selector === "iframe") return frames;
       return [];
     },
     querySelector(selector) {
@@ -397,7 +402,7 @@ function makePage() {
       if (scenario[key]) view = scenario[key];
       return null;
     },
-    async evaluate(fn, arg) { useView(view); return fn(arg); },
+    async evaluate(fn, arg) { record("evaluate", { fn: fn.name }); useView(view); return fn(arg); },
     async waitForSelector(selector) {
       useView(view);
       const found = globalThis.document.querySelector(selector);
@@ -474,6 +479,18 @@ func (run scriptRun) count(event string) int {
 	total := 0
 	for _, name := range run.events() {
 		if name == event {
+			total++
+		}
+	}
+	return total
+}
+
+// 页面被 signOnView 看了几眼：一眼就下结论的是「判得准」的页面，多看几眼的是
+// 「判不准、要等地址停住」的盲区页面。
+func (run scriptRun) signOnLooks() int {
+	total := 0
+	for _, event := range run.trace {
+		if event["event"] == "evaluate" && event["fn"] == "signOnView" {
 			total++
 		}
 	}
@@ -560,7 +577,7 @@ func runLoginScript(t *testing.T, env scriptEnv, input, scenario object) scriptR
 		t.Fatal(err)
 	}
 	source := strings.Replace(loginFixturePrelude, "INPUT_JSON", string(encodedInput), 1) +
-		loginBrowser + loginFixtureEpilogue
+		campusBrowser + loginBrowser + loginFixtureEpilogue
 	cmd := exec.Command(node, "--input-type=module")
 	cmd.Stdin = strings.NewReader(source)
 	// PATH 只有测试目录：security 只能解析到假的，真实钥匙串读不到。
@@ -754,6 +771,94 @@ func TestSessionScriptReportsWhereItLooked(t *testing.T) {
 	}
 	if run.reply["space"] != float64(8) || run.count("goto") != 1 {
 		t.Fatalf("unexpected reply or trace: %#v %v", run.reply, run.events())
+	}
+}
+
+// login.js 不再自带登录判定：session 读到的是 campus.js 的 signOnView / atLogin，
+// 所以盲区修复（读同源 iframe、认证域上只有非密码输入框时先等地址停住）在这里同样生效。
+// signon 把时限压到很小，测试不必真的等三秒。
+func TestSessionScriptInheritsTheSharedSignOnJudgement(t *testing.T) {
+	fastSignOn := object{"timeout": 400, "settle": 0, "poll": 10}
+	for _, test := range []struct {
+		name     string
+		probe    object
+		state    string
+		minLooks int
+	}{
+		{
+			name: "password box inside a same-origin iframe",
+			probe: object{
+				"host": "i.seu.edu.cn", "path": "/", "inputs": []object{},
+				"frames": []object{object{"inputs": []object{object{"type": "password"}}}},
+			},
+			state: "login_required", minLooks: 2,
+		},
+		{
+			name: "sign-on host with only a search box",
+			probe: object{
+				"host": "auth.seu.edu.cn", "path": "/dist/",
+				"inputs": []object{object{"type": "text", "placeholder": "搜索"}},
+			},
+			state: "login_required", minLooks: 2,
+		},
+		{
+			name:     "ordinary campus page",
+			probe:    loggedInView(),
+			state:    "ok",
+			minLooks: 1,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			input := baseInput("session")
+			input["signon"] = fastSignOn
+			run := runLoginScript(t, newScriptEnv(t), input, object{
+				"spaces": []object{loginSpace(8, "agent")}, "tabs": campusTabs(),
+				"initial": loggedInView(), "probe": test.probe,
+			})
+			if run.reply["state"] != test.state {
+				t.Fatalf("reply = %#v", run.reply)
+			}
+			if looks := run.signOnLooks(); looks < test.minLooks {
+				t.Fatalf("the shared judgement must look at least %d times, got %d", test.minLooks, looks)
+			}
+			// 仍然是只读：不接管、不交回、不新建。
+			for _, forbidden := range []string{"takeOverTaskSpace", "claimTaskSpace", "handOff", "finish"} {
+				if run.count(forbidden) != 0 {
+					t.Fatalf("session must not call %s: %v", forbidden, run.events())
+				}
+			}
+		})
+	}
+}
+
+// 守卫：login.js 不许再复制一份登录判定或任务空间状态机，login.go 必须按业务脚本的方式拼接。
+func TestLoginScriptReusesTheSharedJudgements(t *testing.T) {
+	for _, declaration := range []string{
+		"function signOnView", "function atLogin", "function signOnTiming", "const authHosts",
+		"const signOnTimeout", "const signOnSettle", "const signOnPoll",
+		"function decideSpace", "function findSpace", "function lookupTask",
+		"const emit", "function announce",
+	} {
+		if strings.Contains(loginBrowser, declaration) {
+			t.Errorf("login.js 复制了一份 %s；登录判定与空间状态机只能住在 campus.js 里", declaration)
+		}
+	}
+	composed := campusBrowser + loginBrowser
+	for _, declaration := range []string{
+		"function signOnView", "function atLogin", "function signOnTiming", "const authHosts",
+		"function decideSpace", "function findSpace",
+	} {
+		if count := strings.Count(composed, declaration); count != 1 {
+			t.Errorf("拼接后的脚本里 %s 出现了 %d 次，应只有 campus.js 的那一份", declaration, count)
+		}
+	}
+	for _, use := range []string{"atLogin(", "findSpace(", "decideSpace(", "announce(", "emit("} {
+		if !strings.Contains(loginBrowser, use) {
+			t.Errorf("login.js 没有复用共享的 %s", use)
+		}
+	}
+	if !strings.HasPrefix(loginScript, campusBrowser) || !strings.HasSuffix(loginScript, loginBrowser) {
+		t.Error("login.go 必须按业务脚本的方式拼接：campusBrowser + loginBrowser")
 	}
 }
 
