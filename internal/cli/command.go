@@ -114,6 +114,7 @@ func newRoot() *cobra.Command {
 	addNetwork(root, &commands)
 	addRepair(root, &commands)
 	addCampusInfo(root, &commands)
+	addNotices(root, &commands)
 	return root
 }
 
