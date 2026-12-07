@@ -8,7 +8,8 @@ const result = (state, space, extra = {}) =>
 const repairPath = "/h5/pages/repair/addRepair/AddRepair";
 const conversationPath = "/h5/pages/conversation/Conversation";
 const campusOrigin = "https://jsjb.seu.edu.cn";
-const authOrigin = "https://auth.seu.edu.cn";
+// 统一认证可能落在三个域名中的任何一个：全部按认证页处理，与 campus.js 的 authHosts 保持一致。
+const authOrigins = authHosts.map(host => "https://" + host);
 const exactText = label => "text=" + JSON.stringify(label);
 
 async function repairPage() {
@@ -39,17 +40,19 @@ async function repairPage() {
   } else {
     task = await taskSpace(existing.id);
   }
+  announce(task, !existing);
 
   const tabs = await task.tabs();
   const serviceTabs = tabs.filter(tab => {
     try {
-      return [campusOrigin, authOrigin].includes(new URL(tab.url).origin);
+      return [campusOrigin, ...authOrigins].includes(new URL(tab.url).origin);
     } catch {
       return false;
     }
   });
   const blank = tabs.length === 1 && tabs[0].url === "about:blank";
-  // 新建空间的唯一初始标签是 chrome:，只在页面数也恰为 1 时接受。
+  // 新建空间只有一个页面时，无论它的初始标签是什么（chrome://newtab/、about:blank
+  // 或 Ego 自己的起始页），都当作可用的空白页；页面数不恰为 1 时一律不碰。
   const fresh = !existing && tabs.length === 1 && (await task.pages()).length === 1;
   let target = serviceTabs.length === 1 ? serviceTabs[0] : null;
   if (!target && !serviceTabs.length && (blank || fresh)) target = tabs[0];
@@ -64,6 +67,7 @@ async function repairPage() {
 
   const view = () => page.evaluate(() => ({
     origin: location.origin,
+    host: location.hostname,
     path: location.pathname,
     subject: new URL(location.href).searchParams.get("subjectType"),
     home: [...document.querySelectorAll(".tabTitle")].some(
@@ -76,28 +80,35 @@ async function repairPage() {
     let current = await view();
     if (current.home && !current.limited && current.origin === campusOrigin) {
       await page.click(exactText("总务报修"), { label: "进入总务报修服务" });
-      await page.waitForFunction(path => location.pathname === path || location.hostname === "auth.seu.edu.cn",
-        conversationPath, { timeout: 10000 });
+      await page.waitForFunction(
+        ({ path, hosts }) => location.pathname === path || hosts.includes(location.hostname),
+        { path: conversationPath, hosts: authHosts }, { timeout: 10000 });
       current = await view();
     }
     if (current.path === conversationPath && current.subject === "zwc" && !current.limited) {
       await page.click('css=.sendType > uni-view:text-is("工单报修")', { label: "打开工单报修表单" });
-      await page.waitForFunction(path => location.pathname === path || location.hostname === "auth.seu.edu.cn",
-        repairPath, { timeout: 10000 });
+      await page.waitForFunction(
+        ({ path, hosts }) => location.pathname === path || hosts.includes(location.hostname),
+        { path: repairPath, hosts: authHosts }, { timeout: 10000 });
       current = await view();
     }
     return current;
   };
   let current = await advance();
-  if (current.origin === authOrigin) {
-    // 途中经过认证页不算数：停在登录页不动才交给用户。
+  // 途中经过认证页不算数：单点登录自己走完就从新的落点接着走，停在登录页才交给用户。
+  for (let hops = 0; authHosts.includes(current.host) && hops < 3; hops++) {
     if (await atLogin(page)) {
       await task.handOff();
       result("login_required", task.spaceId);
       return;
     }
-    // 单点登录自己走完了：从新的落点接着走。
     current = await advance();
+  }
+  if (authHosts.includes(current.host)) {
+    // 跳了好几轮还停在认证域名上：交给用户，不把半成品留在 Agent 手里。
+    await task.handOff();
+    result("login_required", task.spaceId, { reason: "sign_on_incomplete" });
+    return;
   }
   if (current.limited) {
     result("rate_limited", task.spaceId);

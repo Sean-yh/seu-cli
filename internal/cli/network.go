@@ -37,7 +37,7 @@ func addNetwork(root *cobra.Command, commands *registry) {
 		commands.add(group, cmd, "browser_session", "read", func(cmd *cobra.Command, _ []string) (result, error) {
 			input := session.input(cmd)
 			input["report"] = report.name
-			reply, err := callBrowser(cmd.Context(), campusBrowser+readNetwork, input, 65*time.Second)
+			reply, err := callBrowser(cmd.Context(), campusBrowser+readNetwork, input, 90*time.Second)
 			if err != nil {
 				return result{}, err
 			}

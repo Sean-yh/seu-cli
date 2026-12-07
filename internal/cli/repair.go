@@ -174,7 +174,7 @@ func addRepairForm(group *cobra.Command, commands *registry, form *cobra.Command
 			}
 			input["draft"] = values
 		}
-		reply, err := callBrowser(cmd.Context(), campusBrowser+openRepair, input, 36*time.Second)
+		reply, err := callBrowser(cmd.Context(), campusBrowser+openRepair, input, 90*time.Second)
 		if err != nil {
 			return result{}, err
 		}

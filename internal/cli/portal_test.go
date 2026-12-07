@@ -11,6 +11,15 @@ import (
 )
 
 // 全部为合成测试数据，不来自任何真实账户页面。
+// 必须与 internal/cli/browser/portal.js 里的 portalProbeKeyword 保持一致。
+const portalProbeKeyword = "__seu_cli_probe__"
+
+func TestPortalProbeKeywordMatchesScript(t *testing.T) {
+	if !strings.Contains(readPortalApps, `"`+portalProbeKeyword+`"`) {
+		t.Fatalf("portal.js must use %q as the probe keyword", portalProbeKeyword)
+	}
+}
+
 func stubPortalBrowser(t *testing.T, reply string) string {
 	t.Helper()
 	bin := t.TempDir()
@@ -185,7 +194,7 @@ func TestPortalBrowserStates(t *testing.T) {
 		"login_required", "login_pending", "resume_required", "portal_space_missing",
 		"origin_unverified", "route_unverified", "entry_unverified", "panel_unverified",
 		"keyword_unverified", "empty_unverified", "list_ambiguous", "stale_unverified",
-		"search_unverified", "portal_tab_ambiguous", "browser_error",
+		"search_unverified", "portal_tab_ambiguous", "browser_error", "browser_timeout",
 	} {
 		t.Run(state, func(t *testing.T) {
 			stubPortalBrowser(t, `{"state":"`+state+`","space":8}`)
@@ -243,11 +252,19 @@ const buttonNode = {
     clicks.push("search:" + state.inputValue);
     state.loading = true;
     const keyword = state.inputValue;
+    if (state.loginAfterSearch) state.login = true;
     defer(200, () => {
       state.loading = state.stuckLoading;
       if (state.resetInput) state.inputValue = "";
       state.items = state.nextItems(keyword);
       state.emptyText = state.nextEmpty(keyword);
+      // 结果稳定之前页面转到了认证页。
+      if (state.loginDuringSettle) {
+        state.origin = "https://auth.seu.edu.cn";
+        state.path = "/dist/";
+        state.panel = false;
+        state.login = true;
+      }
     });
     // 门户首次加载后重新渲染应用中心：换一个新的空输入框，列表回到未搜索的样子。
     if (state.remounts > 0) {
@@ -310,10 +327,24 @@ const reset = patch => {
     items: ["默认应用一", "默认应用二"], emptyText: null, loading: false, stuckLoading: false, resetInput: false,
     clock: 0, pending: [], inputMarks: {},
     remounts: 0, remountDelay: 100, remountItems: () => [],
+    login: false, loginAfterSearch: false, loginDuringSettle: false, throwSearch: false,
     nextItems: () => [], nextEmpty: () => null,
   }, patch);
   // 进入页面时应用中心可能已经就绪。
   state.panel = state.panelOnLoad;
+};
+// 哨兵词不可能命中任何服务：除非搜索被页面丢掉，否则必须读到空结果。
+const withProbe = patch => {
+  const items = patch.nextItems ?? (() => []);
+  const empty = patch.nextEmpty ?? (() => null);
+  const probeItems = patch.probeItems;
+  return {
+    ...patch,
+    nextItems: keyword => keyword === portalProbeKeyword
+      ? (typeof probeItems === "function" ? probeItems() : probeItems ?? [])
+      : items(keyword),
+    nextEmpty: keyword => keyword === portalProbeKeyword ? "未找到相关服务" : empty(keyword),
+  };
 };
 const page = {
   async goto() { state.origin = state.gotoOrigin; state.path = state.gotoPath; },
@@ -325,16 +356,23 @@ const page = {
       state.active = state.activeAfterClick;
     }
   },
-  async evaluate(fn, arg) { return fn(arg); },
+  async evaluate(fn, arg) {
+    // 重新渲染的中途文档会被替换：evaluate 可能抛错。
+    if (state.throwSearch && fn === portalSearch) {
+      state.throwSearch = false;
+      throw new Error("document replaced");
+    }
+    return fn(arg);
+  },
 };
 async function lookupTask() { return null; }
-async function atLogin() { return false; }
+async function atLogin() { return state.login === true; }
 async function open(target, url) { await target.goto(url); }
 const schedule = () => ["本研课表", "全校课表查询", "我的课表", "研究生本研课表", "研究生课表"];
 const defaults = () => ["默认应用一", "默认应用二"];
 async function scenarios() {
   const scenario = async (name, keyword, patch, timeout = 1500) => {
-    reset(patch);
+    reset(withProbe(patch));
     clicks.length = 0;
     const outcome = await readPortal(page, keyword, timeout);
     return { name, keyword, clicks: clicks.slice(), ...outcome };
@@ -359,6 +397,16 @@ async function scenarios() {
       remounts: 1, remountDelay: 300, nextItems: schedule, remountItems: defaults,
     }, 3000),
     await scenario("remount forever", "课表", { remounts: 99, nextItems: schedule, remountItems: defaults }),
+    // 提交搜索时文档正在被替换：evaluate 抛错不能在时限内直接判失败。
+    await scenario("search throws once", "课表", { path: "/", nextItems: schedule, throwSearch: true }),
+    // 重试之前会话已过期：必须报 login_required，而不是路由类的状态。
+    await scenario("login while retrying", "课表", { resetInput: true, loginAfterSearch: true }),
+    // 结果稳定之前页面转到了认证页：同样要报 login_required。
+    await scenario("login while settling", "课表", { path: "/", nextItems: schedule, loginDuringSettle: true }),
+    // 空词结果与提交前相同，且哨兵词竟然读到列表：搜索通道已失效，不能把默认列表当结果。
+    await scenario("probe fails", "", {
+      panelOnLoad: true, active: true, nextItems: defaults, probeItems: () => ["默认应用一"],
+    }),
     await scenario("loading", "课表", { nextItems: schedule, stuckLoading: true }),
     await scenario("entry ambiguous", "课表", { entry: 2 }),
     await scenario("panel missing", "课表", { panelOnClick: false }),
@@ -382,7 +430,7 @@ async function scenarios() {
 		Truncated            bool
 		Clicks               []string
 	}
-	if err := json.Unmarshal(output, &outcomes); err != nil || len(outcomes) != 19 {
+	if err := json.Unmarshal(output, &outcomes); err != nil || len(outcomes) != 23 {
 		t.Fatalf("browser script returned %q: %v", output, err)
 	}
 	var raw []map[string]any
@@ -410,9 +458,10 @@ async function scenarios() {
 		t.Fatalf("panel ready scenario: %+v", ready)
 	}
 	// 空词必须重新提交并清空输入，不能读到上一次「课表」的结果。
+	// 读到的列表与提交前相同时，用哨兵词确认搜索通道有效。
 	if unfiltered := outcomes[byName["unfiltered"]]; unfiltered.State != "ok" || unfiltered.Keyword != "" ||
 		!slices.Equal(unfiltered.Services, []string{"默认应用一", "默认应用二"}) ||
-		!slices.Equal(unfiltered.Clicks, []string{"search:"}) {
+		!slices.Equal(unfiltered.Clicks, []string{"search:", "search:" + portalProbeKeyword}) {
 		t.Fatalf("unfiltered scenario: %+v", unfiltered)
 	}
 	// 重新渲染后恰好再提交一次，读到的是本次搜索的结果而不是未搜索的默认列表。
@@ -424,8 +473,24 @@ async function scenarios() {
 	}
 	if got := outcomes[byName["remount unfiltered"]]; got.State != "ok" ||
 		!slices.Equal(got.Services, []string{"默认应用一", "默认应用二"}) ||
-		!slices.Equal(got.Clicks, []string{"search:", "search:"}) {
+		!slices.Equal(got.Clicks, []string{"search:", "search:", "search:" + portalProbeKeyword}) {
 		t.Fatalf("remount unfiltered scenario: %+v", got)
+	}
+	// 提交时文档被替换：重试一次就成功，不能直接报失败。
+	if got := outcomes[byName["search throws once"]]; got.State != "ok" ||
+		!slices.Equal(got.Services, scheduleNames()) ||
+		!slices.Equal(got.Clicks, []string{`text="应用中心"`, "search:课表"}) {
+		t.Fatalf("search throws once scenario: %+v", got)
+	}
+	// 重试或等结果期间会话过期，都要报 login_required。
+	for _, name := range []string{"login while retrying", "login while settling"} {
+		if got := outcomes[byName[name]]; got.State != "login_required" || len(got.Services) != 0 {
+			t.Fatalf("%s scenario: %+v", name, got)
+		}
+	}
+	// 搜索通道失效时，宁可报不可核验，也不能把未搜索的默认列表当成结果。
+	if got := outcomes[byName["probe fails"]]; got.State != "search_unverified" || len(got.Services) != 0 {
+		t.Fatalf("probe fails scenario: %+v", got)
 	}
 	// 一直在重新渲染时不能把任何一次中间列表当成结果。
 	if got := outcomes[byName["remount forever"]]; !slices.Contains([]string{"search_unverified", "panel_unverified"}, got.State) ||
