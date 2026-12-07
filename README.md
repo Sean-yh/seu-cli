@@ -83,6 +83,7 @@ seu-cli spending --days 7
 | 门户应用 | `seu-cli portal apps 课表` | 当前账号可见的匹配入口，省略关键词可查看初始列表 |
 | 待办和申请 | `seu-cli portal tasks`、`seu-cli portal tasks --view applications` | 「我的待办」或「我的申请」首批事项 |
 | 申请进度 | `seu-cli portal application '事项名称' --source '来源'` | 首批列表中唯一匹配的本人 InfoPlus 申请状态 |
+| 财务处缴费 | `seu-cli finance bills`、`seu-cli finance invoices` | 欠费部门汇总、缴费项目、已缴记录；电子票据开票状态与链接（只读） |
 | 校历 | `seu-cli campus calendar` | 当前学年公开校历及附件，用 `--year` 指定学年 |
 | 接驳车 | `seu-cli campus shuttle` | 官方公告和实时班次入口 |
 | 公开通知与讲座 | `seu-cli notices digest --category 讲座` | 全校各部门与学院的公开通知、讲座预告，按分类汇总 |
@@ -108,6 +109,39 @@ seu-cli schema repair prepare
 报修列表默认查「待受理」的第 1 页。也支持「办理中」「待评价」「已评价」「已取消」。查询详情时，将 `CODE` 替换为列表中的 `code`，并沿用该列表的状态和页码。
 
 `seu-cli repair open` 可打开报修表单。用 `seu-cli repair draft` 预览草稿，再用 `seu-cli repair prepare` 填写在线表单。核对信息和提交在服务页面完成。
+
+## 财务处缴费查询（只读）
+
+```bash
+seu-cli finance bills --page-size 5
+seu-cli finance bills --due-detail
+seu-cli finance invoices --page-size 5
+```
+
+两个命令读的是财务处缴费平台（`caiwuchu.seu.edu.cn`）的个人数据，**全部只读**：
+
+| 命令 | 返回内容 |
+| --- | --- |
+| `finance bills` | `due.departments`（欠费部门汇总）、`paid.items`（缴费项目：应缴、已缴、减免、票据金额）、`paid.records[]`（每个缴费项目的已缴记录，含 `attempts` 记录试过的查询参数）；`--due-detail` 额外按部门查应缴明细 |
+| `finance invoices` | `tickets.rows[]`：票据号码、票据代码、开票日期、金额、`pdfUrl` 与 `invoice_state` |
+
+常用参数：`--page`、`--page-size`、`--search`、`--from`/`--to`（`YYYY-MM-DD`，一起传），以及和其他命令一样的 `--space`/`--resume`。
+
+**边界**：不支付、不开票、不申请退费、不改个人信息、不下载票据（只给链接）。脚本里只允许调用 6 个查询接口，测试里有守卫断言支付/退费/开票/改绑一类路径一个都不出现。
+
+**会话**：平台走统一身份认证，已有 `seu-cli login` 的会话就直接可用，**不需要二次登录**，也不需要平台自带的密码（初始密码是身份证后 6 位，我们不用它）。命令自建「东南大学财务处缴费查询」空间，跑完即收，不会堆积。
+
+**隐私**：`getUser` 只用来判断登录是否成功，身份证、护照、手机、邮箱等字段值不进结果；票据的 `key`、`fid` 只列字段名，不输出值。
+
+**尚未实测、结果里如实标注的**：
+
+- 金额单位（`feeamt`、`paidamt`、`payamt`、`ticketAmt` 等）——按接口原值输出，未做任何换算，`amount_unit` 为 `unverified`。
+- `kpstatus` 的完整枚举与 `operation` 的含义（目前只观察到 `开票成功` / `--`）。
+- 分页上限、`search` 匹配字段、日期格式；`count` 与 `total` 的语义（实测出现过 `count: 0` 而 `total` 等于实际条数）。
+- `pdfUrl` 是永久链接还是短时效签名——只输出链接，不下载。
+- 平台暂停服务（`PAY_STOP_SIGN`）的判定只做文本标记识别。
+
+状态取值：`ok`、`no_paid_records`、`no_invoices`、`partial`，以及失败时的 `login_required`（含 `store_missing`/`signon_page`/`http_401`/`code_401` 四种原因）、`service_suspended`、`token_unverified`、`endpoint_missing`、`endpoint_not_allowed`、`response_unverified`、`structure_unverified`、`fields_unverified`、`unverified`、`finance_space_missing`、`finance_tab_ambiguous`、`browser_error`。只有 `ok` 的退出码是 0；接口返回空列表只有在服务端自己的 `count`/`total` 也是 0 时才接受，否则报 `structure_unverified`，**不会把解析失败当成「没有记录」**。
 
 ## 公开通知与讲座
 
