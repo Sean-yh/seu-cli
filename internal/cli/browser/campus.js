@@ -83,28 +83,53 @@ async function lookupTask(name, missingState) {
   return { task, newSpace: decision.newSpace };
 }
 
-// 认证域名上出现可见输入框，或本校页面上出现可见密码框，才是等用户操作的登录页。
+// 认证域名上出现可见密码框，才是马上要用户操作的登录页；认证域上只有别的输入框
+// （验证码、搜索框）或本校页面上出现密码框（页内二次认证弹窗），都可能只是路过，
+// 一律先按「可能还在中转」等地址停住再下结论。
 // 统一认证会话仍有效时，子站的首次访问会自己走完「认证页 → 带 ticket 的落地页 → 目标页」，
 // 途中认证页没有任何可见输入框；这段路程记为 passing，不算需要登录。
 // 隐藏域（CSRF 之类）不算输入框：认证页上有没有隐藏 input 不能用来判断需不需要登录。
+// 登录表单常被嵌在同源 iframe 里，此时顶层文档一个输入框都没有；跨源 iframe 读不到就按读不到处理。
+// 裸域 seu.edu.cn 也是本校域名。
 // loaded 表示文档已经加载完；没加载完的认证页还在准备跳转，不能当作停住。
 // 函数体自包含（Ego page.evaluate 不传闭包）。
 function signOnView(hosts) {
-  const inputs = [...document.querySelectorAll('input:not([type="hidden"])')]
-    .filter(input => input.getClientRects().length > 0);
+  // 一个文档里渲染出来的输入框；读不到（跨源、文档被换掉）就当没有，绝不抛错。
+  const visibleInputs = doc => {
+    let found = [];
+    try { found = [...doc.querySelectorAll('input:not([type="hidden"])')]; } catch { return []; }
+    return found.filter(input => {
+      try { return input.getClientRects().length > 0; } catch { return false; }
+    });
+  };
+  const inputs = visibleInputs(document);
+  let frames = [];
+  try { frames = [...document.querySelectorAll("iframe")]; } catch {}
+  for (const frame of frames) {
+    let doc = null;
+    try { doc = frame.contentDocument; } catch { doc = null; }
+    if (doc) inputs.push(...visibleInputs(doc));
+  }
   const href = location.href;
   const loaded = document.readyState === "complete";
-  if (hosts.includes(location.hostname)) return { login: true, passing: inputs.length === 0, href, loaded };
-  if (location.hostname.endsWith(".seu.edu.cn") && inputs.some(input => input.type === "password")) {
-    return { login: true, passing: false, href, loaded };
-  }
-  const ticket = new URLSearchParams(location.search).has("ticket") || /ticket=/.test(location.hash);
+  const password = inputs.some(input => input.type === "password");
+  // 认证域：没有密码框就一律按「可能还在中转」等地址停住。
+  if (hosts.includes(location.hostname)) return { login: true, passing: !password, href, loaded };
+  const campus = location.hostname === "seu.edu.cn" || location.hostname.endsWith(".seu.edu.cn");
+  // 本校页面上的密码框可能被 SSO 自己清掉，同样先等地址停住。
+  if (campus && password) return { login: true, passing: true, href, loaded };
+  // ticket 除了查询串和 hash，也可能落在路径段里（/ticket=ST-x、/ticket/ST-x、;ticket=ST-x）。
+  const ticket = new URLSearchParams(location.search).has("ticket")
+    || /ticket=/.test(location.hash)
+    || /(?:^|[\/;])ticket(?:=|\/|$)/i.test(location.pathname ?? "");
   return { login: false, passing: ticket, href, loaded };
 }
 
 // 等单点登录的自动跳转走完再下结论：只有停在登录页不动才是真的需要登录。
 // 地址还在变、或文档还没加载完，就继续等（慢网下跳转可能超过几秒）；
 // 地址连续 signOnSettle 没变才算停住。不在跳转途中时只读一次就返回。
+// signOnView 判不准（认证域上只有非密码输入框、本校页面上有密码框）时也走 passing，
+// 所以这类页面同样要等地址停住，超时则按最后看到的状态如实报告。
 async function atLogin(page, timeout = signOnTimeout) {
   const deadline = Date.now() + timeout;
   let passing = false;
