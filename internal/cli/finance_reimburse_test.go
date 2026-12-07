@@ -173,6 +173,9 @@ class El {
   get innerText() { return this.textContent; }
   get contentDocument() { return this._document; }
   get src() { return this.attrs.src === undefined ? "" : String(this.attrs.src); }
+  get offsetParent() {
+    return Object.prototype.hasOwnProperty.call(this.attrs, "offsetParent") ? this.attrs.offsetParent : (this.parent ?? null);
+  }
   set src(value) {
     this.attrs.src = String(value);
     if (globalThis.onFrameNavigate) globalThis.onFrameNavigate(this, String(value));
@@ -238,33 +241,55 @@ function matchAll(root, selector) {
 }
 
 const th = (label, attrs) => el("th", attrs || {}, [], label);
-const td = value => el("td", {}, [], value);
+const td = (value, attrs) => el("td", attrs || {}, [], value === undefined ? "" : value);
 const tr = cells => el("tr", {}, cells);
 const checkboxCell = () => el("td", {}, [el("input", { type: "checkbox" }, [], "")], "");
+const cellOf = cell => {
+  if (cell instanceof El) return cell;
+  if (cell && typeof cell === "object") return td(cell.text, cell.attrs);
+  return td(cell);
+};
+const headerOf = entry => {
+  if (entry instanceof El) return entry;
+  if (entry && typeof entry === "object") return th(entry.label, entry.attrs);
+  return th(entry);
+};
 
-// jqGrid：表头在 thead，数据在 tbody；复选框列没有表头文字。
-const grid = options => {
-  const head = options.headers.map(label => th(label));
-  const rows = options.rows.map(cells => cells.map(td));
+// jqGrid 的一组表：ui-jqgrid-htable（表头）+ ui-jqgrid-btable（数据），可选 ui-jqgrid-ftable（冻结列）。
+// 表头表和实测一样带一行 0 单元格的 tbody 行；复选框列没有表头文字。
+const jqgrid = options => {
+  const headers = options.headers.map(headerOf);
+  const rows = (options.rows || []).map(cells => cells.map(cellOf));
   if (options.checkbox) {
-    head.unshift(th(""));
+    headers.unshift(th(""));
     for (const cells of rows) cells.unshift(checkboxCell());
   }
-  return el("table", { id: options.id || "grid" }, [
-    el("thead", {}, [tr(head)]),
+  const headerTable = el("table", { class: "ui-jqgrid-htable" }, [
+    el("thead", {}, [tr(headers)]),
+    el("tbody", {}, [tr([])]),
+  ]);
+  const bodyTable = el("table", { class: "ui-jqgrid-btable", id: options.id || "grid" }, [
     el("tbody", {}, rows.map(cells => tr(cells))),
   ]);
+  const nodes = [headerTable, bodyTable];
+  if (options.frozen) {
+    nodes.push(el("table", { class: "ui-jqgrid-ftable" }, [
+      el("tbody", {}, options.frozen.map(cells => tr(cells.map(cellOf)))),
+    ]));
+  }
+  return el("div", { class: "ui-jqgrid-view" }, nodes);
 };
 
-// jqGrid 的另一种形态：表头表与数据表分开。
-const splitGrid = options => {
-  const head = options.headers.map(label => th(label));
-  const headerTable = el("table", { id: "ghead" }, [el("thead", {}, [tr(head)])]);
-  const bodyTable = el("table", { id: options.id || "grid" }, [
-    el("tbody", {}, options.rows.map(cells => tr(cells.map(td)))),
-  ]);
-  return [headerTable, bodyTable];
-};
+// 查询表单的布局表：有 thead 和 th，但每行单元格数与表头对不上，不是数据表。
+const layoutTable = (headers, shapes) => el("table", {}, [
+  el("thead", {}, [tr(headers.map(label => th(label)))]),
+  el("tbody", {}, shapes.map(cells => tr(cells.map(cellOf)))),
+]);
+
+// 分页条：同样带 ui- 前缀，但不是 jqGrid 的数据表。
+const pager = () => el("table", { class: "ui-pg-table" }, [
+  el("tbody", {}, [tr([td("共 2 条"), td("1 / 1")])]),
+]);
 
 const frame = (src, doc) => {
   const node = el("iframe", { src }, []);
@@ -372,7 +397,9 @@ func assertReimburseReadOnly(t *testing.T, reply object) {
 func TestReimburseReadsReimbursementRows(t *testing.T) {
 	reply := reimburseScript(t, `
 const doc = frameDoc("/WF_YB6/main2.jsp", [
-  grid({ id: "gridWF_YB6_110", checkbox: true, headers: reimbursementHeaders, rows: reimbursementRows }),
+  layoutTable(reimbursementHeaders, [[], ["查询条件"], ["起", "止", "状态"], ["甲", "乙", "丙", "丁"]]),
+  pager(),
+  jqgrid({ id: "gridWF_YB6_110", checkbox: true, headers: reimbursementHeaders, rows: reimbursementRows }),
 ]);
 installPlatform({ WF_YB6: { src: "/WF_YB6/main2.jsp", doc } });
 lookupReply = { task, newSpace: true };
@@ -415,6 +442,12 @@ console.log(JSON.stringify({ reply: emitted.at(-1), writes, handedOff, opened })
 	if len(skipped) != 1 || object(skipped[0].(map[string]any))["kind"] != "checkbox" {
 		t.Fatalf("复选框列要记下来：%v", table)
 	}
+	if dropped, _ := table["dropped_duplicate_columns"].([]any); len(dropped) != 0 {
+		t.Fatalf("没有重复列时不应丢列：%v", table)
+	}
+	if frozen := object(table["frozen_table"].(map[string]any)); frozen["tables"] != float64(0) {
+		t.Fatalf("冻结列表的情况要如实报出：%v", table)
+	}
 	if table["columns_source"] != "expected_labels" {
 		t.Fatalf("列名来自探查：%v", table)
 	}
@@ -427,7 +460,7 @@ console.log(JSON.stringify({ reply: emitted.at(-1), writes, handedOff, opened })
 func TestReimburseReportsNoRecordsOnlyWithPageMarker(t *testing.T) {
 	withMarker := reimburseScript(t, `
 const doc = frameDoc("/WF_YB6/main2.jsp", [
-  grid({ id: "gridWF_YB6_110", headers: reimbursementHeaders, rows: [] }),
+  jqgrid({ id: "gridWF_YB6_110", headers: reimbursementHeaders, rows: [] }),
   el("div", { class: "ui-jqgrid-emptytext" }, [], "没有数据"),
 ]);
 installPlatform({ WF_YB6: { src: "/WF_YB6/main2.jsp", doc } });
@@ -448,7 +481,7 @@ console.log(JSON.stringify({ reply: emitted.at(-1), writes }));
 	// 没有标记的空表就是「结构没读对」，绝不能当成没有记录。
 	withoutMarker := reimburseScript(t, `
 const doc = frameDoc("/WF_YB6/main2.jsp", [
-  grid({ id: "gridWF_YB6_110", headers: reimbursementHeaders, rows: [] }),
+  jqgrid({ id: "gridWF_YB6_110", headers: reimbursementHeaders, rows: [] }),
 ]);
 installPlatform({ WF_YB6: { src: "/WF_YB6/main2.jsp", doc } });
 lookupReply = { task, newSpace: true };
@@ -467,7 +500,7 @@ console.log(JSON.stringify({ reply: emitted.at(-1), writes }));
 func TestReimburseKeepsEmptyHeaderColumnOnEmptyTable(t *testing.T) {
 	reply := reimburseScript(t, `
 const doc = frameDoc("/WF_YB6/main2.jsp", [
-  grid({ id: "gridWF_YB6_110", checkbox: true, headers: reimbursementHeaders, rows: [] }),
+  jqgrid({ id: "gridWF_YB6_110", checkbox: true, headers: reimbursementHeaders, rows: [] }),
   el("div", { class: "ui-jqgrid-emptytext" }, [], "没有数据"),
 ]);
 installPlatform({ WF_YB6: { src: "/WF_YB6/main2.jsp", doc } });
@@ -497,18 +530,45 @@ func TestReimburseReportsStructureAndColumnFailures(t *testing.T) {
 		reason string
 	}{
 		{"缺列", `frameDoc("/WF_YB6/main2.jsp", [
-  grid({ headers: reimbursementHeaders.filter(label => label !== "状态"), rows: [] }),
+  jqgrid({ headers: reimbursementHeaders.filter(label => label !== "状态"), rows: [] }),
   el("div", { class: "ui-jqgrid-emptytext" }, [], "没有数据"),
 ])`, "columns_unverified", ""},
 		{"列数对不上", `frameDoc("/WF_YB6/main2.jsp", [
-  grid({ headers: reimbursementHeaders, rows: [["只有一格"]] }),
+  jqgrid({ headers: reimbursementHeaders, rows: [["只有一格"]] }),
 ])`, "structure_unverified", "cell_count_mismatch"},
 		{"没有表格", `frameDoc("/WF_YB6/main2.jsp", [el("div", {}, [], "空页面")])`, "table_not_found", ""},
+		{"只有布局表", `frameDoc("/WF_YB6/main2.jsp", [
+  layoutTable(reimbursementHeaders, [[], ["查询条件"], ["起", "止", "状态"]]),
+  pager(),
+  el("div", { class: "ui-jqgrid-emptytext" }, [], "没有数据"),
+])`, "table_not_found", ""},
 		{"两套表头", `frameDoc("/WF_YB6/main2.jsp", [
-  grid({ headers: reimbursementHeaders, rows: [] }),
-  grid({ headers: reimbursementHeaders, rows: [] }),
+  jqgrid({ headers: reimbursementHeaders, rows: [] }),
+  jqgrid({ headers: reimbursementHeaders, rows: [] }),
   el("div", { class: "ui-jqgrid-emptytext" }, [], "没有数据"),
 ])`, "structure_unverified", "ambiguous_header_sets"},
+		{"只有表头表", `frameDoc("/WF_YB6/main2.jsp", [
+  el("table", { class: "ui-jqgrid-htable" }, [
+    el("thead", {}, [tr(reimbursementHeaders.map(label => th(label)))]),
+  ]),
+])`, "structure_unverified", "jqgrid_body_table_missing"},
+		{"数据表不唯一", `frameDoc("/WF_YB6/main2.jsp", [
+  el("div", { class: "ui-jqgrid-view" }, [
+    el("table", { class: "ui-jqgrid-htable" }, [el("thead", {}, [tr(reimbursementHeaders.map(label => th(label)))])]),
+    el("table", { class: "ui-jqgrid-btable" }, [el("tbody", {}, [])]),
+    el("table", { class: "ui-jqgrid-btable" }, [el("tbody", {}, [])]),
+  ]),
+])`, "structure_unverified", "ambiguous_body_tables"},
+		{"主表空而冻结表有数据", `frameDoc("/WF_YB6/main2.jsp", [
+  jqgrid({ headers: reimbursementHeaders, rows: [], frozen: [[
+    "BX-2026-0001", "测试大类", "P-001", "2026-01-02", "测试摘要", "1200.00", "已审核",
+    "测试人甲", "2026-01-05", "09:00", "测试窗口", "已打印", "测试类型",
+  ]] }),
+])`, "structure_unverified", "frozen_columns_unverified"},
+		{"声明的列被隐藏", `frameDoc("/WF_YB6/main2.jsp", [
+  jqgrid({ headers: reimbursementHeaders.map(label => label === "状态" ? { label, attrs: { style: "display:none" } } : label), rows: [] }),
+  el("div", { class: "ui-jqgrid-emptytext" }, [], "没有数据"),
+])`, "columns_unverified", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			reply := reimburseScript(t, `
@@ -533,11 +593,13 @@ console.log(JSON.stringify({ reply: emitted.at(-1), writes }));
 	}
 }
 
-// 表头表与数据表分开时也要能对齐。
+// 表头表（ui-jqgrid-htable）与数据表（ui-jqgrid-btable）分开时也要能按索引对齐。
 func TestReimburseReadsSplitHeaderAndBodyTables(t *testing.T) {
 	reply := reimburseScript(t, `
 const doc = frameDoc("/WF_CWBS/main2.jsp", [
-  ...splitGrid({ headers: projectHeaders, rows: projectRows }),
+  layoutTable(projectHeaders, [[], ["查询条件"], ["起", "止", "状态"]]),
+  pager(),
+  jqgrid({ headers: projectHeaders, rows: projectRows }),
 ]);
 installPlatform({ WF_CWBS: { src: "/WF_CWBS/main2.jsp", doc } });
 input.command = "projects";
@@ -554,6 +616,119 @@ console.log(JSON.stringify({ reply: emitted.at(-1), writes }));
 	row := object(table["rows"].([]any)[0].(map[string]any))
 	if row["project_code"] != "X-001" || row["available_balance"] != "1500.00" || row["remark"] != "测试备注" {
 		t.Fatalf("行数据必须按列对齐：%v", row)
+	}
+}
+
+// 冻结列会让同一个表头文字出现两次：只保留第一次出现的那一列，其余记下来。
+// 隐藏列不出值，但索引照旧对齐，后面的列不许错位。
+func TestReimburseDropsDuplicateAndHiddenColumns(t *testing.T) {
+	reply := reimburseScript(t, `
+const headers = [
+  ...reimbursementHeaders,
+  { label: "内部编号", attrs: { style: "display:none" } },
+  { label: "隐藏二", attrs: { hidden: "" } },
+  { label: "隐藏三", attrs: { offsetParent: null } },
+  "报销单号",
+];
+const rows = [[
+  ...reimbursementRows[0],
+  "HIDDEN-A", "HIDDEN-B", "HIDDEN-C", "BX-2026-0001-DUP",
+]];
+const doc = frameDoc("/WF_YB6/main2.jsp", [
+  jqgrid({ id: "gridWF_YB6_110", headers, rows }),
+]);
+installPlatform({ WF_YB6: { src: "/WF_YB6/main2.jsp", doc } });
+lookupReply = { task, newSpace: true };
+await run();
+console.log(JSON.stringify({ reply: emitted.at(-1), writes }));
+`)
+	assertReimburseReadOnly(t, reply)
+	body := object(reply["reply"].(map[string]any))
+	if body["state"] != "ok" {
+		t.Fatalf("重复列与隐藏列不该让整张表读不出来：%v", body)
+	}
+	table := object(body["table"].(map[string]any))
+	columns := table["columns"].([]any)
+	if len(columns) != 13 {
+		t.Fatalf("重复列与隐藏列都不出值：%v", columns)
+	}
+	if last := object(columns[12].(map[string]any)); last["field"] != "business_type" || last["index"] != float64(12) {
+		t.Fatalf("索引必须按表头位置对齐：%v", last)
+	}
+	row := object(table["rows"].([]any)[0].(map[string]any))
+	if len(row) != 13 || row["bill_no"] != "BX-2026-0001" || row["business_type"] != "测试类型" {
+		t.Fatalf("只取第一次出现的那一列，且不许错位：%v", row)
+	}
+	skipped := table["skipped_columns"].([]any)
+	if len(skipped) != 3 {
+		t.Fatalf("隐藏列要记下来：%v", table)
+	}
+	for position, want := range []float64{13, 14, 15} {
+		entry := object(skipped[position].(map[string]any))
+		if entry["kind"] != "hidden" || entry["index"] != want {
+			t.Fatalf("隐藏列的索引要如实记下：%v", entry)
+		}
+	}
+	dropped := table["dropped_duplicate_columns"].([]any)
+	if len(dropped) != 1 {
+		t.Fatalf("重复列要记下来：%v", table)
+	}
+	entry := object(dropped[0].(map[string]any))
+	if entry["index"] != float64(16) || entry["label"] != "报销单号" ||
+		entry["kind"] != "duplicate" || entry["kept_index"] != float64(0) {
+		t.Fatalf("重复列要记下丢掉的位置与保留的位置：%v", entry)
+	}
+}
+
+// 主表有数据时用主表；冻结表有数据只如实报数，不参与取值。
+func TestReimburseUsesMainTableWhenFrozenAlsoHasData(t *testing.T) {
+	reply := reimburseScript(t, `
+const doc = frameDoc("/WF_CWBS/main2.jsp", [
+  jqgrid({ headers: projectHeaders, rows: projectRows, frozen: [projectRows[0].map(() => "冻结列值")] }),
+]);
+installPlatform({ WF_CWBS: { src: "/WF_CWBS/main2.jsp", doc } });
+input.command = "projects";
+lookupReply = { task, newSpace: true };
+await run();
+console.log(JSON.stringify({ reply: emitted.at(-1), writes }));
+`)
+	assertReimburseReadOnly(t, reply)
+	body := object(reply["reply"].(map[string]any))
+	if body["state"] != "ok" {
+		t.Fatalf("主表有数据就照常读：%v", body)
+	}
+	table := object(body["table"].(map[string]any))
+	row := object(table["rows"].([]any)[0].(map[string]any))
+	if row["project_code"] != "X-001" || row["remark"] != "测试备注" {
+		t.Fatalf("取值只能来自主表：%v", row)
+	}
+	frozen := object(table["frozen_table"].(map[string]any))
+	if frozen["tables"] != float64(1) || frozen["rows"] != float64(1) || frozen["non_empty_cells"] != float64(17) {
+		t.Fatalf("冻结表的情况要如实报出：%v", table)
+	}
+}
+
+// 主表与冻结表都空时按空表处理，但必须带页面自己的空标记。
+func TestReimburseTreatsBothEmptyTablesAsNoRecords(t *testing.T) {
+	reply := reimburseScript(t, `
+const doc = frameDoc("/WF_CWBS/main2.jsp", [
+  jqgrid({ headers: projectHeaders, rows: [], frozen: [projectHeaders.map(() => "")] }),
+  el("div", { class: "ui-jqgrid-emptytext" }, [], "没有数据"),
+]);
+installPlatform({ WF_CWBS: { src: "/WF_CWBS/main2.jsp", doc } });
+input.command = "projects";
+lookupReply = { task, newSpace: true };
+await run();
+console.log(JSON.stringify({ reply: emitted.at(-1), writes }));
+`)
+	assertReimburseReadOnly(t, reply)
+	body := object(reply["reply"].(map[string]any))
+	if body["state"] != "no_records" {
+		t.Fatalf("两边都空且页面自己说了没有数据：%v", body)
+	}
+	table := object(body["table"].(map[string]any))
+	if table["empty"] != true || table["empty_marker"] != "没有数据" {
+		t.Fatalf("空表必须带页面自己的标记：%v", table)
 	}
 }
 
@@ -650,7 +825,7 @@ func TestReimburseFollowsHistoryMenuTarget(t *testing.T) {
 	reply := reimburseScript(t, `
 const menuDoc = frameDoc("/WF_YB6/main2.jsp", [anchor("历史报销单", "/WF_YB6/history.jsp?type=1")]);
 const historyDoc = frameDoc("/WF_YB6/history.jsp", [
-  grid({ headers: ["报销单号", "总金额"], rows: [["BX-2025-0001", "88.00"]] }),
+  jqgrid({ headers: ["报销单号", "总金额"], rows: [["BX-2025-0001", "88.00"]] }),
 ]);
 globalThis.frameDocs = { "https://caiwuchujf.seu.edu.cn/WF_YB6/history.jsp?type=1": historyDoc };
 installPlatform({ WF_YB6: { src: "/WF_YB6/main2.jsp", doc: menuDoc } });
@@ -727,7 +902,7 @@ const year = el("select", { id: "formWF_CWBS_5861_d-year", selectedIndex: 0 }, [
   el("option", {}, [], "2026"),
 ]);
 const doc = frameDoc("/WF_CWBS/main2.jsp", [
-  select, year, grid({ headers: projectHeaders, rows: projectRows }),
+  select, year, jqgrid({ headers: projectHeaders, rows: projectRows }),
 ]);
 installPlatform({ WF_CWBS: { src: "/WF_CWBS/main2.jsp", doc } });
 input.command = "projects";
@@ -754,7 +929,7 @@ const select = el("select", { id: "formWF_CWBS_5861_d-funcno", selectedIndex: 0 
 ]);
 const year = el("select", { id: "formWF_CWBS_5861_d-year", selectedIndex: 0 }, [el("option", {}, [], "2026")]);
 const doc = frameDoc("/WF_CWBS/main2.jsp", [
-  select, year, grid({ headers: projectHeaders, rows: projectRows }),
+  select, year, jqgrid({ headers: projectHeaders, rows: projectRows }),
 ]);
 installPlatform({ WF_CWBS: { src: "/WF_CWBS/main2.jsp", doc } });
 input.command = "projects";
@@ -798,21 +973,31 @@ func TestReimburseSyntheticRepliesPassGoVerification(t *testing.T) {
 	}{
 		{"报销单有数据", "reimbursements", `
 const doc = frameDoc("/WF_YB6/main2.jsp", [
-  grid({ id: "gridWF_YB6_110", checkbox: true, headers: reimbursementHeaders, rows: reimbursementRows }),
+  jqgrid({ id: "gridWF_YB6_110", checkbox: true, headers: reimbursementHeaders, rows: reimbursementRows }),
 ]);
 installPlatform({ WF_YB6: { src: "/WF_YB6/main2.jsp", doc } });`,
 			[]string{"finance", "reimbursements"}, 0, "ok"},
 		{"报销单为空", "reimbursements", `
 const doc = frameDoc("/WF_YB6/main2.jsp", [
-  grid({ id: "gridWF_YB6_110", checkbox: true, headers: reimbursementHeaders, rows: [] }),
+  jqgrid({ id: "gridWF_YB6_110", checkbox: true, headers: reimbursementHeaders, rows: [] }),
   el("div", { class: "ui-jqgrid-emptytext" }, [], "没有数据"),
 ]);
 installPlatform({ WF_YB6: { src: "/WF_YB6/main2.jsp", doc } });`,
 			[]string{"finance", "reimbursements"}, 1, "no_records"},
 		{"经费余额", "projects", `
-const doc = frameDoc("/WF_CWBS/main2.jsp", [grid({ headers: projectHeaders, rows: projectRows })]);
+const doc = frameDoc("/WF_CWBS/main2.jsp", [jqgrid({ headers: projectHeaders, rows: projectRows })]);
 installPlatform({ WF_CWBS: { src: "/WF_CWBS/main2.jsp", doc } });`,
 			[]string{"finance", "projects"}, 0, "ok"},
+		{"报销单含重复列与隐藏列", "reimbursements", `
+const doc = frameDoc("/WF_YB6/main2.jsp", [
+  jqgrid({ id: "gridWF_YB6_110", checkbox: true, rows: [[...reimbursementRows[0], "HIDDEN", "DUP"]], headers: [
+    ...reimbursementHeaders,
+    { label: "内部编号", attrs: { style: "display:none" } },
+    "报销单号",
+  ] }),
+]);
+installPlatform({ WF_YB6: { src: "/WF_YB6/main2.jsp", doc } });`,
+			[]string{"finance", "reimbursements"}, 0, "ok"},
 		{"酬金菜单项不存在", "remuneration", `
 const doc = frameDoc("/YBX/main2.jsp", [anchor("别的菜单", "/YBX/other.jsp")]);
 installPlatform({ YBX: { src: "/YBX/main2.jsp", doc } });`,
@@ -885,7 +1070,9 @@ func reimburseReply(t *testing.T, command, view string, rows int) string {
 	table := object{
 		"state": "ok", "columns": columns, "columns_source": source,
 		"rows": list, "empty": rows == 0, "skipped_columns": []object{}, "extra_columns": []string{},
-		"total_records_text": nil,
+		"dropped_duplicate_columns": []object{},
+		"frozen_table":              object{"tables": 0, "rows": 0, "non_empty_cells": 0},
+		"total_records_text":        nil,
 	}
 	if rows == 0 {
 		table["empty_marker"] = "没有数据"
@@ -1086,6 +1273,14 @@ func TestReimburseRejectsUnverifiableSuccess(t *testing.T) {
 		{"视图与命令不符", strings.Replace(ok, `"view":"reimbursements"`, `"view":"projects"`, 1)},
 		{"未知命令", strings.Replace(ok, `"command":"reimbursements"`, `"command":"refund"`, 1)},
 		{"历史视图冒充核验过列名", strings.Replace(ok, `"view":"reimbursements"`, `"view":"reimbursements_history"`, 1)},
+		{"列索引重复", strings.Replace(ok, `{"field":"bill_no","index":0,`, `{"field":"bill_no","index":1,`, 1)},
+		{"列索引不是整数", strings.Replace(ok, `"index":0`, `"index":0.5`, 1)},
+		{"列索引是负数", strings.Replace(ok, `"index":0`, `"index":-1`, 1)},
+		{"跳过的列又出现在列里", strings.Replace(ok, `"skipped_columns":[]`, `"skipped_columns":[{"index":0,"kind":"hidden"}]`, 1)},
+		{"丢弃的重复列又出现在列里", strings.Replace(ok, `"dropped_duplicate_columns":[]`, `"dropped_duplicate_columns":[{"index":0,"kind":"duplicate"}]`, 1)},
+		{"跳过的列没有种类", strings.Replace(ok, `"skipped_columns":[]`, `"skipped_columns":[{"index":0}]`, 1)},
+		{"冻结表计数不是数字", strings.Replace(ok, `"non_empty_cells":0`, `"non_empty_cells":"x"`, 1)},
+		{"冻结表计数是负数", strings.Replace(ok, `"tables":0`, `"tables":-1`, 1)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			stubReimburseBrowser(t, test.reply)

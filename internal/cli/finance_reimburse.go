@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"time"
 
@@ -123,6 +124,14 @@ func reimburseDecode(reply browserReply) (map[string]any, error) {
 	return body, nil
 }
 
+func reimburseIndex(path string, value any) (int, error) {
+	number, ok := value.(float64)
+	if !ok || math.IsNaN(number) || math.IsInf(number, 0) || number != math.Trunc(number) || number < 0 {
+		return 0, fmt.Errorf("%w：%s 不是非负整数。", errReimburseUnverified, path)
+	}
+	return int(number), nil
+}
+
 func reimburseNode(path string, value any) (map[string]any, error) {
 	node, ok := value.(map[string]any)
 	if !ok {
@@ -215,6 +224,8 @@ func reimburseTableVerified(command, view string, table map[string]any) error {
 	}
 	fields := make([]string, 0, len(columns))
 	seen := map[string]bool{}
+	columnIndices := map[int]bool{}
+	previous := -1
 	for index, entry := range columns {
 		path := fmt.Sprintf("table.columns[%d]", index)
 		column, ok := entry.(map[string]any)
@@ -228,6 +239,15 @@ func reimburseTableVerified(command, view string, table map[string]any) error {
 		if _, ok := column["label"].(string); !ok {
 			return fmt.Errorf("%w：%s.label 不是字符串。", errReimburseUnverified, path)
 		}
+		// 按索引对齐是唯一允许的取值方式：列索引必须是非负整数、互不重复且递增。
+		columnIndex, err := reimburseIndex(path+".index", column["index"])
+		if err != nil {
+			return err
+		}
+		if columnIndex <= previous || columnIndices[columnIndex] {
+			return fmt.Errorf("%w：%s.index 必须递增且不重复。", errReimburseUnverified, path)
+		}
+		previous, columnIndices[columnIndex] = columnIndex, true
 		if seen[field] {
 			return fmt.Errorf("%w：%s 的字段重复。", errReimburseUnverified, field)
 		}
@@ -236,6 +256,46 @@ func reimburseTableVerified(command, view string, table map[string]any) error {
 			return fmt.Errorf("%w：%s 的字段名必须是按列序生成的 col_<列序>。", errReimburseUnverified, view)
 		}
 		fields = append(fields, field)
+	}
+	// 被跳过的列（复选框、隐藏列）与被丢弃的重复列：只记录，不许再出现在 columns 里。
+	for _, key := range []string{"skipped_columns", "dropped_duplicate_columns"} {
+		raw, present := table[key]
+		if !present {
+			continue
+		}
+		entries, ok := raw.([]any)
+		if !ok {
+			return fmt.Errorf("%w：table.%s 不是列表。", errReimburseUnverified, key)
+		}
+		for index, entry := range entries {
+			path := fmt.Sprintf("table.%s[%d]", key, index)
+			item, ok := entry.(map[string]any)
+			if !ok {
+				return fmt.Errorf("%w：%s 不是对象。", errReimburseUnverified, path)
+			}
+			if _, err := reimburseString(path+".kind", item["kind"]); err != nil {
+				return err
+			}
+			dropped, err := reimburseIndex(path+".index", item["index"])
+			if err != nil {
+				return err
+			}
+			if columnIndices[dropped] {
+				return fmt.Errorf("%w：%s 的索引 %d 同时出现在 columns 里。", errReimburseUnverified, path, dropped)
+			}
+		}
+	}
+	// 冻结列表只在结构核验里出现：两边都空才允许当空表，脚本自己负责不合并。
+	if raw, present := table["frozen_table"]; present {
+		node, ok := raw.(map[string]any)
+		if !ok {
+			return fmt.Errorf("%w：table.frozen_table 不是对象。", errReimburseUnverified)
+		}
+		for _, key := range []string{"tables", "rows", "non_empty_cells"} {
+			if _, err := reimburseIndex("table.frozen_table."+key, node[key]); err != nil {
+				return err
+			}
+		}
 	}
 	// 只有核验过列名的视图才要求必需字段；按列序生成的视图无从核对。
 	if !positional {

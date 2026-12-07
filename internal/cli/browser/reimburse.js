@@ -240,6 +240,12 @@ function reimburseFrameView(args) {
   try { ready = doc.readyState ?? "complete"; } catch { ready = "complete"; }
   if (ready !== "complete") return { state: "loading", ready };
 
+  const classTokens = node => {
+    let raw = "";
+    try { raw = String(node.className ?? ""); } catch { raw = ""; }
+    return raw.split(/\s+/).filter(Boolean);
+  };
+  const hasClass = (node, name) => classTokens(node).includes(name);
   const headerCells = table => {
     let rows = [];
     try { rows = [...table.querySelectorAll("thead tr")]; } catch { rows = []; }
@@ -263,22 +269,54 @@ function reimburseFrameView(args) {
       .filter(row => !String(row.className ?? "").includes("jqgfirstrow"));
   };
   const cellsOf = row => [...row.children].filter(cell => cell.tagName === "TD");
+  // 隐藏列：不出值，但索引照旧对齐。
+  const hiddenCell = node => {
+    if (!node) return false;
+    let flag = null;
+    try { flag = node.getAttribute("hidden"); } catch { flag = null; }
+    if (flag !== null) return true;
+    let style = "";
+    try { style = String(node.getAttribute("style") ?? ""); } catch { style = ""; }
+    if (/display\s*:\s*none/i.test(style)) return true;
+    let detached = false;
+    try { detached = "offsetParent" in node && node.offsetParent === null; } catch { detached = false; }
+    return detached;
+  };
+  const parentOf = node => {
+    let up = null;
+    try { up = node.parentElement !== undefined ? node.parentElement : node.parent; } catch { up = null; }
+    return up ?? null;
+  };
+  const tablesWithin = (node, name) => {
+    let found = [];
+    try { found = [...node.querySelectorAll("table")].filter(table => hasClass(table, name)); } catch { found = []; }
+    return found;
+  };
 
   let tables = [];
   try { tables = [...doc.querySelectorAll("table")]; } catch {
     return { state: "frame_unreadable", reason: "table_query_failed" };
   }
-  const headerSets = [];
-  for (const table of tables) {
-    const cells = headerCells(table);
-    if (!cells.length) continue;
-    headerSets.push({ table, labels: cells.map(readText) });
+  // 只认 jqGrid 这一对表：普通布局表、分页条、任何没有 ui-jqgrid- 前缀的表一律不看。
+  const gridTables = tables.filter(table => classTokens(table).some(token => token.startsWith("ui-jqgrid-")));
+  const htables = tables.filter(table => hasClass(table, "ui-jqgrid-htable"));
+  if (!htables.length) {
+    return {
+      state: "table_not_found",
+      frame_path: args.framePath,
+      table_count: tables.length,
+      jqgrid_table_count: gridTables.length,
+    };
   }
+  const headerSets = htables.map(table => {
+    const cells = headerCells(table);
+    return { table, cells, labels: cells.map(readText) };
+  });
   const declared = Array.isArray(args.columns) && args.columns.length ? args.columns : null;
   const expected = declared ? declared.map(pair => pair[0]) : null;
-  if (!headerSets.length) return { state: "table_not_found", frame_path: args.framePath };
   let candidates = headerSets;
   if (expected) {
+    // 表头文字必须逐字匹配：不模糊匹配、不猜。
     candidates = headerSets.filter(set => expected.every(label => set.labels.includes(label)));
     if (!candidates.length) {
       return {
@@ -288,43 +326,71 @@ function reimburseFrameView(args) {
         found_headers: headerSets.map(set => set.labels).slice(0, 5),
       };
     }
-    if (candidates.length > 1) {
-      return { state: "structure_unverified", reason: "ambiguous_header_sets", sets: candidates.length };
-    }
-  } else if (headerSets.length > 1) {
-    return { state: "structure_unverified", reason: "ambiguous_header_sets", sets: headerSets.length };
+  }
+  if (candidates.length > 1) {
+    return { state: "structure_unverified", reason: "ambiguous_header_sets", sets: candidates.length };
   }
   const chosen = candidates[0];
-
-  let rows = bodyRows(chosen.table);
-  if (!rows.length) {
-    const others = tables
-      .filter(table => table !== chosen.table)
-      .map(table => ({ table, rows: bodyRows(table) }))
-      .filter(entry => entry.rows.length)
-      .filter(entry => entry.rows.every(row => cellsOf(row).length === chosen.labels.length));
-    if (others.length === 1) rows = others[0].rows;
-    else if (others.length > 1) {
-      return { state: "structure_unverified", reason: "ambiguous_body_tables", tables: others.length };
-    }
-  }
   const headerCount = chosen.labels.length;
-  const mismatch = rows.find(row => cellsOf(row).length !== headerCount);
+  if (!headerCount) {
+    return { state: "structure_unverified", reason: "jqgrid_header_row_missing", frame_path: args.framePath };
+  }
+
+  // 数据表必须和表头表同属一个 jqGrid 视图：逐层向上找只含一张数据表的祖先。
+  let bodyTable = null;
+  let scope = null;
+  let scopeError = null;
+  for (let node = chosen.table; node; node = parentOf(node)) {
+    const inner = tablesWithin(node, "ui-jqgrid-btable");
+    if (inner.length === 1) { bodyTable = inner[0]; scope = node; break; }
+    if (inner.length > 1) { scopeError = { reason: "ambiguous_body_tables", tables: inner.length }; break; }
+  }
+  if (scopeError) {
+    return { state: "structure_unverified", ...scopeError };
+  }
+  if (!bodyTable) {
+    return { state: "structure_unverified", reason: "jqgrid_body_table_missing", frame_path: args.framePath };
+  }
+  const frozenTables = tablesWithin(scope, "ui-jqgrid-ftable");
+
+  const mainRows = bodyRows(bodyTable);
+  const nonEmptyCells = list => list.reduce(
+    (sum, row) => sum + cellsOf(row).filter(cell => readText(cell) !== "").length, 0);
+  const frozenRows = frozenTables.flatMap(table => bodyRows(table));
+  const mainNonEmpty = nonEmptyCells(mainRows);
+  const frozenNonEmpty = nonEmptyCells(frozenRows);
+
+  // 按索引对齐：数据行单元格数必须等于表头 th 数，对不上绝不取错位的值。
+  const mismatch = mainRows.find(row => cellsOf(row).length !== headerCount);
   if (mismatch) {
     return {
       state: "structure_unverified",
       reason: "cell_count_mismatch",
       header_columns: headerCount,
       row_columns: cellsOf(mismatch).length,
-      rows: rows.length,
+      rows: mainRows.length,
+    };
+  }
+
+  // 冻结列表保守处理：主表没有数据而冻结表有数据时不猜着合并。
+  if (mainNonEmpty === 0 && frozenNonEmpty > 0) {
+    return {
+      state: "structure_unverified",
+      reason: "frozen_columns_unverified",
+      frame_path: args.framePath,
+      header_columns: headerCount,
+      body_rows: mainRows.length,
+      body_non_empty_cells: mainNonEmpty,
+      frozen_rows: frozenRows.length,
+      frozen_non_empty_cells: frozenNonEmpty,
     };
   }
 
   // jqGrid 的复选框列没有表头文字，单元格里只有勾选框：整列跳过，不当作数据列。
   const checkboxColumns = [];
   chosen.labels.forEach((label, index) => {
-    if (label !== "" || !rows.length) return;
-    const onlyCheckbox = rows.every(row => {
+    if (label !== "" || !mainRows.length) return;
+    const onlyCheckbox = mainRows.every(row => {
       const cell = cellsOf(row)[index];
       if (!cell) return false;
       let inputs = [];
@@ -339,22 +405,60 @@ function reimburseFrameView(args) {
   const fieldOf = new Map();
   if (declared) for (const [label, field] of declared) fieldOf.set(label, field);
   const columns = [];
+  const hiddenColumns = [];
+  const droppedDuplicates = [];
+  const keptLabelIndex = new Map();
   chosen.labels.forEach((label, index) => {
+    if (hiddenCell(chosen.cells[index])) {
+      hiddenColumns.push({ index, kind: "hidden", label });
+      return;
+    }
     if (checkboxColumns.includes(index)) return;
+    // 冻结列会让同一个表头文字出现两次：只保留第一次出现的那一列。
+    if (label !== "" && keptLabelIndex.has(label)) {
+      droppedDuplicates.push({ index, label, kind: "duplicate", kept_index: keptLabelIndex.get(label) });
+      return;
+    }
+    if (label !== "") keptLabelIndex.set(label, index);
     columns.push({ field: fieldOf.get(label) ?? "col_" + index, label, index });
   });
+
+  // 声明过的列必须真的能出值：被隐藏或被重复丢弃的列一律按未核验处理。
+  if (expected) {
+    const present = new Set(columns.map(column => column.label));
+    const missing = expected.filter(label => !present.has(label));
+    if (missing.length) {
+      return {
+        state: "columns_unverified",
+        frame_path: args.framePath,
+        expected_columns: expected,
+        missing_columns: missing,
+        found_headers: headerSets.map(set => set.labels).slice(0, 5),
+      };
+    }
+  }
+  if (!columns.length) {
+    return {
+      state: "structure_unverified",
+      reason: "no_visible_columns",
+      frame_path: args.framePath,
+      header_columns: headerCount,
+    };
+  }
   const duplicated = columns.find((column, position) =>
     columns.findIndex(other => other.field === column.field) !== position);
   if (duplicated) {
     return { state: "structure_unverified", reason: "duplicate_field", field: duplicated.field };
   }
 
-  const outRows = rows.map(row => {
-    const cells = cellsOf(row);
-    const out = {};
-    for (const column of columns) out[column.field] = readText(cells[column.index]);
-    return out;
-  });
+  const outRows = mainNonEmpty > 0
+    ? mainRows.map(row => {
+        const cells = cellsOf(row);
+        const out = {};
+        for (const column of columns) out[column.field] = readText(cells[column.index]);
+        return out;
+      })
+    : [];
 
   const findMarker = () => {
     const emptyWords = ["没有数据", "暂无数据", "没有记录", "暂无记录", "无数据", "没有查询到数据", "暂无查询结果"];
@@ -427,7 +531,12 @@ function reimburseFrameView(args) {
       empty: outRows.length === 0,
       empty_marker: emptyMarker ? emptyMarker.text : null,
       empty_marker_kind: emptyMarker ? emptyMarker.kind : null,
-      skipped_columns: checkboxColumns.map(index => ({ index, kind: "checkbox" })),
+      skipped_columns: [
+        ...checkboxColumns.map(index => ({ index, kind: "checkbox" })),
+        ...hiddenColumns,
+      ],
+      dropped_duplicate_columns: droppedDuplicates,
+      frozen_table: { tables: frozenTables.length, rows: frozenRows.length, non_empty_cells: frozenNonEmpty },
       extra_columns: columns.filter(column => !fieldOf.has(column.label)).map(column => column.label),
       total_records_text: totalRecordsText,
     },
