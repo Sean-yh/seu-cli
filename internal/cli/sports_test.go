@@ -279,6 +279,49 @@ console.log(JSON.stringify({ listing, picked }));
 	}
 }
 
+// 服务端资源名可能带前导空格：裁剪过的输入必须能匹配上，回执里 resource 给服务端原名。
+func TestSportsScriptMatchesTrimmedResourceName(t *testing.T) {
+	reply := sportsScript(t, `
+replies["findResourcesAllByAccount"] = resourcesReply([
+  resource({ resources_name: "  测试场馆一号" }),
+  resource({ id: "RES2", resources_name: "测试  场馆二号", resources_type_name: "游泳馆" }),
+]);
+replies["findResourcesTimeSlotByResourcesIdAndDate"] = slotsReply([slot()]);
+const trimmed = await readSports(page, { scope: "slots", resource: "测试场馆一号", date: "2026-12-08", limit: 10, offset: 0 });
+const spaced = await readSports(page, { scope: "slots", resource: "测试 场馆二号", date: "2026-12-08", limit: 10, offset: 0 });
+const byId = await readSports(page, { scope: "slots", resource: " RES1 ", date: "2026-12-08", limit: 10, offset: 0 });
+const missing = await readSports(page, { scope: "slots", resource: "没有这个场馆", date: "2026-12-08", limit: 10, offset: 0 });
+console.log(JSON.stringify({ trimmed, spaced, byId, missing }));
+`)
+	trimmed := object(reply["trimmed"].(map[string]any))
+	if trimmed["state"] != "ok" || trimmed["scope"] != "resource_slots" ||
+		trimmed["resource"] != "  测试场馆一号" || trimmed["resource_query"] != "测试场馆一号" {
+		t.Fatal(trimmed)
+	}
+	// 服务端名字内部的连续空白折叠成一个空格后也能命中，resource_query 仍是调用方的输入。
+	spaced := object(reply["spaced"].(map[string]any))
+	if spaced["state"] != "ok" || spaced["resource"] != "测试  场馆二号" ||
+		spaced["resource_query"] != "测试 场馆二号" {
+		t.Fatal(spaced)
+	}
+	if byID := object(reply["byId"].(map[string]any)); byID["state"] != "ok" || byID["resource"] != "  测试场馆一号" {
+		t.Fatal(byID)
+	}
+	// 找不到时把候选名称（去空格后的）列出来，错误自解释。
+	missing := object(reply["missing"].(map[string]any))
+	if missing["state"] != "resource_not_found" || missing["wanted"] != "没有这个场馆" ||
+		missing["candidate_count"] != float64(2) {
+		t.Fatal(missing)
+	}
+	candidates := missing["candidates"].([]any)
+	if len(candidates) != 2 {
+		t.Fatal(missing)
+	}
+	if candidate := object(candidates[0].(map[string]any)); candidate["name"] != "测试场馆一号" || candidate["id"] != "RES1" {
+		t.Fatal(candidate)
+	}
+}
+
 func TestSportsScriptStates(t *testing.T) {
 	for _, test := range []struct {
 		name, scenario, state string

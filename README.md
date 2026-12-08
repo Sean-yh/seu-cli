@@ -259,6 +259,8 @@ seu-cli sports --limit 20 --offset 20
 - 默认：`scope: my_appointments`，返回 `appointments[{id, resource, resource_type, appointment_date, appointment_date_text, start, end, state, appointment_state, audit_status, appointment_category, need_sign_in, theme, person_times, sign_in_time}]` 与 `total_count`。
 - `--resources`：`scope: resources`，返回 `resources[{id, name, type, capacity, department, campus, building, floor, available_number, state, reservable_status}]`。
 - `--resource`（名称或 id）加 `--date`：`scope: resource_slots`，返回 `slots[{start, end, can_appointment_number, can_appointment_number_desc, can_appointment_number_desc_en}]`。
+- `--resource` 匹配前两侧都做规范化（裁掉两端空白，内部连续空白折叠成一个空格）：服务端资源名可能自带前导空格（实测「 九龙湖游泳馆」），不规范化时裁剪过的输入永远匹配不上。回执里 `resource` 给服务端原名，`resource_query` 保留调用方的输入。
+- `resource_not_found` 时附 `candidate_count` 与 `candidates[{name, id}]`（名称已去空格，最多 10 条），方便自行纠正；命中多条仍是 `resource_ambiguous` + `candidates`。
 
 **边界与未实测**：
 - **只读**：不预约、不取消、不签到。
