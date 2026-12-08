@@ -23,6 +23,18 @@ var evaluationForbiddenCalls = []string{
 	".value =", "location.href =", "location.assign", "location.replace",
 }
 
+// 门户的埋点、收藏与打开类接口：一个都不许出现在 evaluation.js 里；授权查询只用 serviceShow。
+var evaluationForbiddenPortalCalls = []string{
+	"visitService", "collectService", "serviceCollect", "checkServiceHealth",
+	"openService(", "openServiceItem", ".click(", ".submit(",
+}
+
+// 测试里的假票据地址：只有它可以出现在断言里，真票据一律不许。
+const evaluationFakeGrant = "https://pjxt.example/app?gid_=x"
+
+// 脚本里出现的门户 shell 方法只能是这一个。
+var evaluationShellCall = regexp.MustCompile(`shell\s*\??\.\s*([A-Za-z0-9_]+)`)
+
 // 写操作相关的中文按钮字样：只读脚本里不许出现。
 var evaluationForbiddenWords = []string{
 	"提交", "保存", "确定", "评价", "报名", "删除", "修改", "新增", "填写", "上传", "确认",
@@ -91,6 +103,25 @@ func TestEvaluationScriptOnlyCallsAllowedEndpoints(t *testing.T) {
 	}
 }
 
+func TestEvaluationScriptOnlyQueriesPortalGrant(t *testing.T) {
+	source := evaluationScriptSource(t)
+	for _, forbidden := range evaluationForbiddenPortalCalls {
+		if strings.Contains(source, forbidden) {
+			t.Errorf("evaluation.js 出现了门户写/埋点接口 %q", forbidden)
+		}
+	}
+	seen := map[string]int{}
+	for _, match := range evaluationShellCall.FindAllStringSubmatch(source, -1) {
+		seen[match[1]]++
+	}
+	if len(seen) != 1 || seen["serviceShow"] == 0 {
+		t.Fatalf("门户接口只许调只读的 serviceShow：%v", seen)
+	}
+	if !strings.Contains(source, "isMobile: 0") {
+		t.Fatal("授权查询必须按门户自己的参数发（isMobile: 0）")
+	}
+}
+
 // ---------------------------------------------------------------------------
 // node 合成台：脚本按真实逻辑跑，页面接口用假的。
 // ---------------------------------------------------------------------------
@@ -133,6 +164,7 @@ const historyRow = {
   SFPG: "1", SFWC: "1", KSSJ: "2026-11-01", JSSJ: "2026-11-20", PJYS: 3600, BPJS: "测试教师",
 };
 const installDefaults = () => {
+  installPortal();
   routes[module + "/cxxtcs.do"] = { text: emapText("cxxtcs", [
     { CSZA: "2026-2027-1", CSZB: "2026-2027学年第一学期", BZ: "2026-2027-1" },
   ]) };
@@ -156,6 +188,60 @@ let openReply = false;
 let handedOff = 0;
 let lookupReply = null;
 const authHosts = ["auth.seu.edu.cn", "newids.seu.edu.cn", "ids.seu.edu.cn"];
+const openedUrls = [];
+const portalLocation = () => ({
+  origin: "https://i.seu.edu.cn", pathname: "/", href: "https://i.seu.edu.cn/",
+});
+const appLocation = () => ({
+  origin: "https://pjxt.seu.edu.cn",
+  pathname: "/pjfwapp/sys/wspjyyapp/*default/index.do",
+  href: "https://pjxt.seu.edu.cn/pjfwapp/sys/wspjyyapp/*default/index.do",
+});
+// 假票据：地址与参数值都是编的，只用来验证它不会进回执。
+const fakeGrantUrl = "https://pjxt.example/app?gid_=x";
+const shellCalls = [];
+let portalFrames = [];
+const document = {
+  readyState: "complete",
+  querySelectorAll(selector) { return selector === "iframe" ? portalFrames : []; },
+};
+const portalEntry = (overrides) => ({
+  serviceName: "本科评教",
+  serviceWid: "831556450663817216",
+  permission: "true",
+  ...(overrides ?? {}),
+});
+const portalFrame = (options) => {
+  const settings = {
+    text: "应用中心 本科评教",
+    entries: [portalEntry()],
+    shell: true,
+    reply: { errcode: "0", data: { grantData: [{ modelName: "本研-学生组", serviceUrl: fakeGrantUrl }] } },
+    ...(options ?? {}),
+  };
+  const doc = {
+    body: { innerText: settings.text },
+    querySelector(selector) {
+      return selector === "#app" ? { __vue__: { services: settings.entries } } : null;
+    },
+  };
+  const win = {};
+  if (settings.shell) {
+    win.shell = {
+      async serviceShow(args) {
+        shellCalls.push({ name: "serviceShow", args });
+        if (settings.throws) throw new Error("boom");
+        return settings.reply;
+      },
+    };
+    // 门户的埋点、收藏与打开类接口：调了就算越界。
+    for (const name of ["visitService", "collectService", "serviceCollect", "checkServiceHealth", "openService", "openServiceItem"]) {
+      win.shell[name] = async () => { shellCalls.push({ name, args: null }); return {}; };
+    }
+  }
+  return { contentDocument: doc, contentWindow: win };
+};
+const installPortal = (options) => { portalFrames = [portalFrame(options)]; };
 const page = { async evaluate(fn, args) { return await fn(args); } };
 const task = {
   spaceId: 12,
@@ -167,7 +253,12 @@ const task = {
 };
 const useSpace = () => { lookupReply = { task, newSpace: true }; };
 async function lookupTask() { return lookupReply; }
-async function open() { return openReply; }
+async function open(_page, url) {
+  const target = String(url ?? "");
+  openedUrls.push(target);
+  location = target.startsWith("https://i.seu.edu.cn") ? portalLocation() : appLocation();
+  return openReply;
+}
 async function atLogin() { return openReply; }
 const lastEmitted = () => emitted[emitted.length - 1] ?? null;
 const collectOptions = () => ({
@@ -488,6 +579,206 @@ console.log(JSON.stringify(lastEmitted()));
 }
 
 // ---------------------------------------------------------------------------
+// 门户入口：授权查询的每个分支都要如实报错，票据只在脚本内部用。
+// ---------------------------------------------------------------------------
+
+func TestEvaluationPortalGrantStates(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		scenario string
+		state    string
+	}{
+		{
+			name:     "portal frame missing",
+			scenario: `location = portalLocation(); portalFrames = [];`,
+			state:    "pending",
+		},
+		{
+			name:     "application entry missing",
+			scenario: `location = portalLocation(); installPortal({ entries: [{ serviceName: "别的应用", serviceWid: "1" }] });`,
+			state:    "pending",
+		},
+		{
+			name:     "no permission",
+			scenario: `location = portalLocation(); installPortal({ entries: [portalEntry({ permission: "false" })] });`,
+			state:    "permission_denied",
+		},
+		{
+			name:     "portal rejects the query",
+			scenario: `location = portalLocation(); installPortal({ reply: { errcode: "1", data: { grantData: [] } } });`,
+			state:    "grant_unverified",
+		},
+		{
+			name:     "reply without data",
+			scenario: `location = portalLocation(); installPortal({ reply: { errcode: "0" } });`,
+			state:    "grant_unverified",
+		},
+		{
+			name:     "grant list is not a list",
+			scenario: `location = portalLocation(); installPortal({ reply: { errcode: "0", data: { grantData: {} } } });`,
+			state:    "grant_unverified",
+		},
+		{
+			name:     "portal query throws",
+			scenario: `location = portalLocation(); installPortal({ throws: true });`,
+			state:    "grant_unverified",
+		},
+		{
+			name:     "no grant",
+			scenario: `location = portalLocation(); installPortal({ reply: { errcode: "0", data: { grantData: [] } } });`,
+			state:    "grant_missing",
+		},
+		{
+			name: "two grants",
+			scenario: `location = portalLocation(); installPortal({ reply: { errcode: "0", data: { grantData: [
+  { modelName: "甲", serviceUrl: fakeGrantUrl }, { modelName: "乙", serviceUrl: fakeGrantUrl } ] } } });`,
+			state: "grant_ambiguous",
+		},
+		{
+			name:     "one grant",
+			scenario: `location = portalLocation(); installPortal();`,
+			state:    "ok",
+		},
+		{
+			name:     "not on the portal",
+			scenario: `location = appLocation(); installPortal();`,
+			state:    "portal_frame_missing",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			reply := evaluationScript(t, test.scenario+`
+const probe = await evaluationPortalGrant({ service: evaluationService, origin: evaluationPortalOrigin });
+console.log(JSON.stringify({ probe, shell: shellCalls }));
+`)
+			probe := object(reply["probe"].(map[string]any))
+			if probe["state"] != test.state {
+				t.Fatalf("%s: want %q, got %v", test.name, test.state, probe)
+			}
+			if test.state == "grant_ambiguous" {
+				models, _ := probe["models"].([]any)
+				if len(models) != 2 || models[0] != "甲" || models[1] != "乙" {
+					t.Fatalf("%s: only the model names may be listed: %v", test.name, probe)
+				}
+			}
+			// 门户接口只许调只读的 serviceShow，且至多一次；没查到授权时一次都不许发。
+			calls, _ := reply["shell"].([]any)
+			queried := test.state != "pending" && test.state != "portal_frame_missing" && test.state != "permission_denied"
+			if queried != (len(calls) == 1) || len(calls) > 1 {
+				t.Fatalf("%s: at most one read-only grant query is allowed: %v", test.name, calls)
+			}
+			for _, entry := range calls {
+				call := object(entry.(map[string]any))
+				if call["name"] != "serviceShow" {
+					t.Fatalf("%s: only serviceShow may be called: %v", test.name, call)
+				}
+				args, ok := call["args"].(map[string]any)
+				if !ok {
+					t.Fatalf("%s: the grant query arguments must be recorded: %v", test.name, call)
+				}
+				params, _ := args["params"].(map[string]any)
+				if params["serviceId"] != "831556450663817216" || params["isMobile"] != float64(0) {
+					t.Fatalf("%s: the grant query must use the portal parameters: %v", test.name, params)
+				}
+			}
+		})
+	}
+}
+
+func TestEvaluationRunUsesPortalGrant(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		scenario string
+		state    string
+		granted  bool
+	}{
+		{
+			name:     "portal frame missing",
+			scenario: `useSpace(); installDefaults(); portalFrames = [];`,
+			state:    "portal_frame_missing",
+		},
+		{
+			name:     "application entry missing",
+			scenario: `useSpace(); installDefaults(); installPortal({ entries: [{ serviceName: "别的应用", serviceWid: "1" }] });`,
+			state:    "service_not_found",
+		},
+		{
+			name:     "no permission",
+			scenario: `useSpace(); installDefaults(); installPortal({ entries: [portalEntry({ permission: "false" })] });`,
+			state:    "permission_denied",
+		},
+		{
+			name:     "portal rejects the query",
+			scenario: `useSpace(); installDefaults(); installPortal({ reply: { errcode: "1", data: { grantData: [] } } });`,
+			state:    "grant_unverified",
+		},
+		{
+			name:     "no grant",
+			scenario: `useSpace(); installDefaults(); installPortal({ reply: { errcode: "0", data: { grantData: [] } } });`,
+			state:    "grant_missing",
+		},
+		{
+			name: "two grants",
+			scenario: `useSpace(); installDefaults(); installPortal({ reply: { errcode: "0", data: { grantData: [
+  { modelName: "甲", serviceUrl: fakeGrantUrl }, { modelName: "乙", serviceUrl: fakeGrantUrl } ] } } });`,
+			state: "grant_ambiguous",
+		},
+		{
+			name:     "one grant",
+			scenario: `useSpace(); installDefaults();`,
+			state:    "ok",
+			granted:  true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			reply := evaluationScript(t, `
+evaluationGrantWait = 0; evaluationGrantPoll = 0; evaluationAppWait = 0;
+`+test.scenario+`
+await run();
+console.log(JSON.stringify({ reply: lastEmitted(), emitted, opened: openedUrls, shell: shellCalls }));
+`)
+			body := object(reply["reply"].(map[string]any))
+			if body["state"] != test.state {
+				t.Fatalf("%s: want %q, got %v", test.name, test.state, body)
+			}
+			if body["service"] != "本科评教" || body["entry"] != evaluationEntry {
+				t.Fatalf("%s: service and entry must be reported: %v", test.name, body)
+			}
+			// 票据保护：回执里不许出现授权地址或它的参数。
+			emitted, err := json.Marshal(reply["emitted"])
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, marker := range []string{"gid_", "sec_version_", evaluationFakeGrant, "service_url", "serviceUrl"} {
+				if strings.Contains(string(emitted), marker) {
+					t.Fatalf("%s: the granted address must never reach the output: %s", test.name, emitted)
+				}
+			}
+			// 门户接口只许调只读的 serviceShow，且至多一次。
+			calls, _ := reply["shell"].([]any)
+			if len(calls) > 1 {
+				t.Fatalf("%s: at most one read-only grant query is allowed: %v", test.name, calls)
+			}
+			for _, entry := range calls {
+				if object(entry.(map[string]any))["name"] != "serviceShow" {
+					t.Fatalf("%s: only serviceShow may be called: %v", test.name, calls)
+				}
+			}
+			opened, _ := reply["opened"].([]any)
+			if len(opened) == 0 || opened[0] != "https://i.seu.edu.cn/" {
+				t.Fatalf("%s: the entry must start at the portal: %v", test.name, opened)
+			}
+			if test.granted {
+				if len(opened) != 2 || opened[1] != evaluationFakeGrant {
+					t.Fatalf("%s: the application must be opened with the granted address: %v", test.name, opened)
+				}
+			} else if len(opened) != 1 {
+				t.Fatalf("%s: the application must not be opened without a grant: %v", test.name, opened)
+			}
+		})
+	}
+}
+
+// ---------------------------------------------------------------------------
 // 命令层：假 ego-browser 放 PATH，覆盖退出码与结构核验。
 // ---------------------------------------------------------------------------
 
@@ -619,6 +910,12 @@ func TestEvaluationCommandFailsExplicitly(t *testing.T) {
 		{"no current term", `{"state":"no_current_term"}`, "no_current_term"},
 		{"tab ambiguous", `{"state":"evaluation_tab_ambiguous","tabs":3,"service_tabs":2}`, "evaluation_tab_ambiguous"},
 		{"browser error", `{"state":"browser_error"}`, "browser_error"},
+		{"portal frame missing", `{"state":"portal_frame_missing","portal":"https://i.seu.edu.cn/"}`, "portal_frame_missing"},
+		{"service not found", `{"state":"service_not_found"}`, "service_not_found"},
+		{"permission denied", `{"state":"permission_denied","permission":"false"}`, "permission_denied"},
+		{"grant unverified", `{"state":"grant_unverified","reason":"errcode"}`, "grant_unverified"},
+		{"grant missing", `{"state":"grant_missing","count":0}`, "grant_missing"},
+		{"grant ambiguous", `{"state":"grant_ambiguous","count":2,"models":["甲","乙"]}`, "grant_ambiguous"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			stubEvaluationBrowser(t, compactBrowserReply(t, test.reply))
@@ -669,6 +966,15 @@ func TestEvaluationCommandRejectsUnverifiedReplies(t *testing.T) {
 		{
 			name:  "truncated flag disagrees with the totals",
 			reply: strings.Replace(evaluationOkReply, `"truncated": false`, `"truncated": true`, 1),
+		},
+		{
+			name: "granted address in the notes",
+			reply: strings.Replace(evaluationOkReply, `"notes": ["接口地址与行字段取自应用自己的模块脚本。"]`,
+				`"notes": ["入口 https://pjxt.example/app?gid_=x"]`, 1),
+		},
+		{
+			name:  "granted address in a failure reply",
+			reply: `{"state":"grant_ambiguous","count":2,"models":["甲"],"service_url":"https://pjxt.example/app?gid_=x"}`,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

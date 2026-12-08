@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -14,9 +15,12 @@ import (
 //go:embed browser/evaluation.js
 var readEvaluation string
 
-const evaluationTimeout = 120 * time.Second
+const evaluationTimeout = 180 * time.Second
 const evaluationService = "本科评教"
 const evaluationEntry = "https://pjxt.seu.edu.cn/pjfwapp/sys/wspjyyapp/*default/index.do"
+
+// 门户签发的授权地址与它的查询参数值绝不进回执：出现这些痕迹一律按无法核验处理。
+var evaluationTicketMarkers = []string{"gid_=", "sec_version_", "serviceurl", "service_url", "grantdata", "grant_data"}
 
 // 只有这些状态才算「读到了并核验过结构」，其余一律按失败退出。
 var evaluationVerifiedStates = []string{"ok", "partial"}
@@ -65,6 +69,16 @@ func addEvaluation(root *cobra.Command, commands *registry) {
 		var newSpace bool
 		_ = json.Unmarshal(reply["new_space"], &newSpace)
 		delete(reply, "new_space")
+		// 票据保护优先于一切：回执里带授权地址或其参数时，不分状态一律按无法核验处理。
+		if !evaluationTicketFree(reply) {
+			if newSpace {
+				finishLookup(cmd.Context(), reply)
+			}
+			return result{body: object{
+				"state": "evaluation_unverified", "service": evaluationService,
+				"entry": evaluationEntry, "reason": "回执里出现了门户授权地址或其参数。",
+			}, code: 1}, nil
+		}
 		state := reply.state()
 		if !slices.Contains(evaluationVerifiedStates, state) {
 			// 登录待办等状态要把空间留给用户；其余失败状态收掉本次自己新建的空间。
@@ -87,6 +101,21 @@ func addEvaluation(root *cobra.Command, commands *registry) {
 		}
 		return reply.result("ok"), nil
 	})
+}
+
+// evaluationTicketFree 扫一遍回执原文：授权地址及其参数名一旦出现就当泄漏。
+func evaluationTicketFree(reply browserReply) bool {
+	encoded, err := json.Marshal(map[string]json.RawMessage(reply))
+	if err != nil {
+		return false
+	}
+	lower := strings.ToLower(string(encoded))
+	for _, marker := range evaluationTicketMarkers {
+		if strings.Contains(lower, marker) {
+			return false
+		}
+	}
+	return true
 }
 
 // evaluationVerified 在 Go 侧再核一次结构：接口白名单、行形状、字段来源与截断标记都要自洽。
