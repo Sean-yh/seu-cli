@@ -110,6 +110,43 @@ func TestServicesScopes(t *testing.T) {
 	}
 }
 
+func TestServicesLiveMatchesExistingCommands(t *testing.T) {
+	want := map[string]string{
+		"教室查借":   "seu-cli classrooms",
+		"场馆预约":   "seu-cli sports",
+		"成绩查询":   "seu-cli grades",
+		"第二课堂":   "seu-cli activities",
+		"学位进度查询": "seu-cli academic degree-progress",
+		"校盲评阅书":  "seu-cli academic blind-review",
+		"研究生证明":  "seu-cli academic certificate-types",
+		"素养讲座":   "seu-cli academic lectures",
+	}
+	reply := servicesWith(context.Background(), "", true, func(context.Context) (workbenchCatalog, error) {
+		return workbenchCatalog{App: appName, Apps: []workbenchApp{
+			{Name: "教室查借"}, {Name: "场馆预约"}, {Name: "成绩查询"}, {Name: "第二课堂"},
+			{Name: "学位进度查询"}, {Name: "校盲评阅书"}, {Name: "研究生证明"}, {Name: "素养讲座"}, {Name: "其他应用"},
+		}}, nil
+	})
+	body := reply.body.(object)
+	if reply.code != 0 || body["count"] != len(want)+1 || body["cli_available"] != len(want) {
+		t.Fatal(body)
+	}
+	for _, entry := range body["services"].([]object) {
+		command, mapped := want[entry["name"].(string)]
+		if !mapped {
+			if entry["state"] != "catalogued" || entry["commands"] != nil {
+				t.Fatal(entry)
+			}
+			continue
+		}
+		commands, ok := entry["commands"].([]string)
+		note, hasNote := entry["note"].(string)
+		if entry["state"] != "cli_available" || !ok || len(commands) != 1 || commands[0] != command || !hasNote || note == "" {
+			t.Fatal(entry)
+		}
+	}
+}
+
 // 按名称查不到时也要带上 scope，调用方才知道查的是哪一份目录。
 func TestServicesServiceNotFoundKeepsScope(t *testing.T) {
 	reply := servicesWith(context.Background(), "没有这个服务", false,

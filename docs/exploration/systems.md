@@ -19,6 +19,7 @@
 | 研究生考试 | `ehall.seu.edu.cn/gsapp/sys/wdksapp/*default/index.do` | 页面内接口 `/gsapp/sys/wdksapp/modules/ksxxck/getWdksxx.do` + DOM | `browser/academic.js` |
 | 研究生课表 | `ehall.seu.edu.cn/gsapp/sys/kbcxappseu/*default/index.do` | 页面内接口 `/gsapp/sys/kbcxappseu/modules/xskcb/xswsckbkc.do` + DOM | `browser/academic.js` |
 | 研究生成绩 | `ehall.seu.edu.cn/gsapp/sys/wdcjappseu/*default/index.do` | 纯 DOM（`table#xwkTable` / `#xxkTable` / `#bxkTable` / `#bkcjTable`） | `browser/grades.js` |
+| 研究生证明类型 | `ehall.seu.edu.cn/gsapp/sys/wdzmdysqapp/*default/index.do` | 打开类型选择弹窗及下拉框，读取证明类型列表的 DOM | `browser/certificate_types.js` |
 
 空状态与有记录都要求本页同源接口有 2xx 响应，避免把「还没加载出来」当成「没有数据」。
 
@@ -29,6 +30,9 @@
 | 校园网自助 | `selfservice.seu.edu.cn/Self/dashboard` | DOM（`dl > dd`、`label`、`.fixed-table-loading`） | `browser/balances.js`、`browser/network.js` |
 | 校园卡 | `vcard-app.seu.edu.cn/campus-card-pc/campusCard` | DOM | `browser/balances.js` |
 | 校园卡流水 | `vcard-app.seu.edu.cn/campus-card-pc/billing` | DOM + 页面内请求计数（`performance.getEntriesByType("resource")`）与 loading mask 判定 | `browser/spending.js` |
+| 校园卡充值 | `vcard-app.seu.edu.cn/plat/shouyeUser` 的「充值」→ 建行 H5 `app.xiaoyuan.ccb.com/.../index*.html#/cardrecharge` | DOM（`.item-border`、`input[placeholder="请输入金额"]`）；未登录时走「全部应用 → 请登录 → 登录」 | `browser/recharge.js` |
+
+充值页实测（2026-12-08）：余额、单笔限额 2000 元、五种支付方式均可从 DOM 读到；微信/支付宝走 `YXNT11`/`YXNT13` 跳 App 的小程序支付，桌面浏览器会弹系统「要打开微信」弹窗（自动化环境里被吞掉，表现为 `ERR_UNKNOWN_URL_SCHEME`），要本人确认；银行卡圈存 `DZ0316` 对当时绑定的建行卡返回 `60050 不支持的银行卡`。
 
 ## 报修与个人中心
 
