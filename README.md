@@ -1,6 +1,57 @@
+<div align="center">
+
+<a href="https://xiaoan17.github.io/seu-cli/">
+  <img src="docs/assets/og-main.png" alt="seu-cli — 东南大学校园服务命令行工具" width="100%" />
+</a>
+
 # seu-cli
 
-用 `seu-cli` 在 Mac 终端查东南大学的校园卡余额、消费明细、网费和报修进度，也能让 Agent 代查。命令通过 JSON 返回结果，适合脚本调用。
+**东南大学校园服务命令行工具（macOS）· 为师生与 AI Agent 打造的只读优先 JSON 接口**
+
+<p>
+  <a href="https://www.npmjs.com/package/@anbc_17/seu-cli"><img src="https://img.shields.io/npm/v/@anbc_17/seu-cli?color=136847&label=npm" alt="npm version" /></a>
+  <a href="https://github.com/xiaoan17/seu-cli/releases/latest"><img src="https://img.shields.io/github/v/release/xiaoan17/seu-cli?color=0E4A33&label=release" alt="GitHub Release" /></a>
+  <a href="https://github.com/xiaoan17/seu-cli/actions/workflows/ci.yml"><img src="https://github.com/xiaoan17/seu-cli/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <img src="https://img.shields.io/badge/platform-macOS%20arm64%20%7C%20x64-11211B" alt="macOS arm64 and x64" />
+  <img src="https://img.shields.io/badge/node-%3E%3D18-1D8A5E" alt="Node.js 18+" />
+  <img src="https://img.shields.io/badge/safety-Read--Only%20First-D4A143" alt="Read-Only First" />
+</p>
+
+<p>
+  <a href="https://xiaoan17.github.io/seu-cli/">项目首页</a> ·
+  <a href="#安装">快速安装</a> ·
+  <a href="#校园服务">20 项校园服务</a> ·
+  <a href="#给-agent-的安装与使用-prompt">Agent 一键接入</a> ·
+  <a href="skill/seu-cli/SKILL.md">Agent Skill</a> ·
+  <a href="https://github.com/xiaoan17/seu-cli/releases">版本发布</a>
+</p>
+
+</div>
+
+---
+
+用 `seu-cli` 在 Mac 终端查询东南大学的校园卡余额与消费、充值页状态、研究生成绩与课表、空闲教室、体育场馆、财务缴费与报销、校园网、线上报修、图书研修间及全校公开通知，也可以直接交给 AI Agent 安全代查。所有业务命令统一通过 JSON 返回结构化结果，退出码语义清晰，天然适合脚本与 Agent 编排。
+
+### 核心特性
+
+| 维度 | 工程契约 |
+| --- | --- |
+| **一站式覆盖** | 已接入 **20 项** 东南大学高频服务与公开信息源（生活账务、教务学术、教室场馆、财务报销、通知公告） |
+| **AI Agent 原生** | 内置 `seu-cli schema` 自描述契约、`seu-cli doctor` 环境自检与开箱即用的 [`skill/seu-cli`](skill/seu-cli/SKILL.md) |
+| **只读优先边界** | 查询命令绝不提交表单；充值（`recharge open`）与报修（`repair prepare`）仅预填，最终确认与扣款一律交回本人 |
+| **隐私与核验守卫** | 自动剥离借用人、手机号、认证票据等敏感字段；页面结构异常或停在 VPN 网关时返回可定位诊断码，绝不把报错当「无数据」 |
+
+<details>
+<summary>查看能力矩阵与 AI Agent 协作宣传图（含 OpenGraph / 分享素材）</summary>
+
+<p align="center">
+  <img src="docs/assets/og-features.png" alt="seu-cli 校园服务能力矩阵" width="100%" />
+</p>
+<p align="center">
+  <img src="docs/assets/og-agent.png" alt="seu-cli AI Agent 安全协作流" width="100%" />
+</p>
+
+</details>
 
 ## 安装
 

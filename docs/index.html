@@ -1,0 +1,1104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>seu-cli — 东南大学校园服务命令行工具 · 为人与 AI Agent 而生</title>
+  <meta name="description" content="在 macOS 终端或 AI Agent 中安全调用东南大学 20 项校园服务：校园卡消费与充值探测、研究生成绩课表、空闲教室、体育场馆、财务报销、校园网、报修与全校通知。只读优先、严格核验、纯 JSON 输出。" />
+  <meta name="theme-color" content="#0B3B2B" />
+
+  <!-- Open Graph / Social Sharing -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://xiaoan17.github.io/seu-cli/" />
+  <meta property="og:title" content="seu-cli — 东南大学校园服务命令行工具" />
+  <meta property="og:description" content="为东南大学师生与 AI Agent 打造的只读优先 JSON 校园命令行：覆盖 20 项校园服务，绝不自动扣款，隐私最小化。" />
+  <meta property="og:image" content="https://xiaoan17.github.io/seu-cli/assets/og-main.png" />
+  <meta property="og:image:width" content="1920" />
+  <meta property="og:image:height" content="960" />
+  <meta property="og:locale" content="zh_CN" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="seu-cli — 东南大学校园服务命令行工具" />
+  <meta name="twitter:description" content="20 项东南大学校园服务 · 纯 JSON 输出 · 只读优先 · 内置 Agent Skill。" />
+  <meta name="twitter:image" content="https://xiaoan17.github.io/seu-cli/assets/og-main.png" />
+
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%230F573C'/%3E%3Cpath d='M24 8L34 21H28.5L36 31H26.8V39H21.2V31H12L19.5 21H14L24 8Z' fill='%23E6F8F0'/%3E%3Crect x='20.5' y='35.5' width='7' height='3.5' rx='1.5' fill='%23F4D58D'/%3E%3C/svg%3E" />
+
+  <style>
+    :root {
+      --bg: #F6F4EE;
+      --surface: #FFFFFF;
+      --surface-soft: #EEF4F0;
+      --ink: #11211B;
+      --ink-muted: #50635C;
+      --line: #DAE3DE;
+      --pine-950: #071410;
+      --pine-900: #0B231A;
+      --pine-800: #0E4A33;
+      --pine-700: #136847;
+      --pine-500: #209365;
+      --emerald: #34D399;
+      --gold: #D4A143;
+      --gold-soft: #F4D58D;
+      --radius: 16px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+      --font-serif: "Songti SC", "STSong", Georgia, serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+
+    .container {
+      width: 100%;
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Sticky Nav */
+    .nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      background: rgba(246, 244, 238, 0.86);
+      border-bottom: 1px solid rgba(17, 33, 27, 0.08);
+    }
+    .nav-inner {
+      height: 66px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      font-weight: 800;
+      font-size: 19px;
+      letter-spacing: -0.02em;
+    }
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(145deg, #15704D, #0A3C29);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(14, 74, 51, 0.25);
+    }
+    .ver-badge {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #E4F2EB;
+      color: var(--pine-800);
+      border: 1px solid #C3DFD2;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 26px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink-muted);
+    }
+    .nav-links a:hover { color: var(--pine-700); }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 11px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: var(--pine-800);
+      color: #FFFFFF;
+      box-shadow: 0 6px 18px rgba(14, 74, 51, 0.22);
+    }
+    .btn-primary:hover { background: var(--pine-700); }
+    .btn-ghost {
+      background: #FFFFFF;
+      color: var(--ink);
+      border-color: var(--line);
+    }
+    .btn-ghost:hover { border-color: #B4C8BE; background: #FAFBF9; }
+    .btn-sm { padding: 7px 13px; font-size: 13px; border-radius: 9px; }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse 900px 520px at 15% 10%, rgba(23, 126, 87, 0.38), transparent 65%),
+        radial-gradient(ellipse 680px 480px at 88% 85%, rgba(212, 161, 67, 0.14), transparent 62%),
+        linear-gradient(155deg, #07130F 0%, #0C231A 55%, #07130F 100%);
+      color: #F4F8F6;
+      padding: 72px 0 82px;
+      border-bottom: 1px solid rgba(52, 211, 153, 0.18);
+    }
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(167, 215, 197, 0.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(167, 215, 197, 0.045) 1px, transparent 1px);
+      background-size: 46px 46px;
+      mask-image: radial-gradient(ellipse 85% 85% at 50% 45%, black 35%, transparent 100%);
+      pointer-events: none;
+    }
+    .hero-grid {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 44px;
+      align-items: center;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(24, 134, 91, 0.18);
+      border: 1px solid rgba(52, 211, 153, 0.30);
+      color: #A7F3D0;
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      margin-bottom: 20px;
+    }
+    .eyebrow .dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #34D399;
+      box-shadow: 0 0 10px rgba(52, 211, 153, 0.9);
+    }
+    .hero h1 {
+      font-size: clamp(34px, 4.2vw, 50px);
+      font-weight: 800;
+      line-height: 1.18;
+      letter-spacing: -0.03em;
+      color: #FFFFFF;
+      margin-bottom: 18px;
+    }
+    .hero h1 em {
+      font-style: normal;
+      color: #6EE7B7;
+    }
+    .hero-lead {
+      font-size: 16.5px;
+      line-height: 1.72;
+      color: #A5BDB2;
+      margin-bottom: 28px;
+      max-width: 540px;
+    }
+    .install-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      background: rgba(6, 15, 12, 0.88);
+      border: 1px solid rgba(52, 211, 153, 0.30);
+      border-radius: 14px;
+      padding: 13px 16px 13px 20px;
+      max-width: 480px;
+      margin-bottom: 22px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+    .install-box code {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      color: #F2F7F4;
+      white-space: nowrap;
+      overflow-x: auto;
+    }
+    .install-box code .pr { color: #34D399; font-weight: 700; margin-right: 8px; }
+    .install-box code .pkg { color: #F4D58D; font-weight: 600; }
+    .copy-btn {
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: rgba(52, 211, 153, 0.16);
+      color: #A7F3D0;
+      border: 1px solid rgba(52, 211, 153, 0.3);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease;
+    }
+    .copy-btn:hover { background: rgba(52, 211, 153, 0.26); }
+    .hero-cta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .btn-hero-light {
+      background: #F4D58D;
+      color: #0B2018;
+      font-weight: 700;
+    }
+    .btn-hero-light:hover { background: #F8E1A8; }
+    .btn-hero-dark {
+      background: rgba(255, 255, 255, 0.06);
+      color: #E7F2EC;
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+    .btn-hero-dark:hover { background: rgba(255, 255, 255, 0.12); }
+
+    /* Interactive Terminal */
+    .terminal {
+      border-radius: 18px;
+      background: rgba(8, 16, 13, 0.94);
+      border: 1px solid rgba(110, 231, 183, 0.22);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.52);
+      overflow: hidden;
+    }
+    .term-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: rgba(255, 255, 255, 0.03);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .term-dots { display: flex; gap: 7px; }
+    .term-dots span { width: 11px; height: 11px; border-radius: 50%; }
+    .term-dots span:nth-child(1) { background: #FF5F56; }
+    .term-dots span:nth-child(2) { background: #FFBD2E; }
+    .term-dots span:nth-child(3) { background: #27C93F; }
+    .term-tabs {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .term-tab {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 4px 10px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #829D91;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .term-tab:hover { color: #D7EAE0; }
+    .term-tab.active {
+      background: rgba(52, 211, 153, 0.16);
+      color: #6EE7B7;
+      border-color: rgba(52, 211, 153, 0.3);
+    }
+    .term-body {
+      padding: 20px 22px 22px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.68;
+      color: #D6E4DD;
+      min-height: 315px;
+      overflow-x: auto;
+    }
+    .term-cmd {
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px dashed rgba(255, 255, 255, 0.1);
+      color: #FFFFFF;
+      font-weight: 600;
+    }
+    .term-cmd .p { color: #34D399; margin-right: 8px; }
+    .term-cmd .f { color: #F4D58D; font-weight: 500; }
+    .term-pre { white-space: pre; margin: 0; }
+    .jk { color: #7DD3FC; }
+    .js { color: #86EFAC; }
+    .jn { color: #FBBF24; }
+    .jb { color: #F472B6; }
+
+    /* Stats Bar */
+    .stats {
+      margin-top: -32px;
+      position: relative;
+      z-index: 5;
+    }
+    .stats-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 24px 30px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 20px;
+      box-shadow: 0 14px 36px rgba(13, 36, 27, 0.065);
+    }
+    .stat { border-left: 3px solid var(--pine-700); padding-left: 16px; }
+    .stat-val {
+      font-family: var(--font-mono);
+      font-size: 26px;
+      font-weight: 800;
+      color: var(--pine-900);
+      line-height: 1.15;
+    }
+    .stat-label { font-size: 13px; color: var(--ink-muted); margin-top: 4px; }
+
+    /* Sections */
+    section { padding: 72px 0; }
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 34px;
+    }
+    .section-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--pine-700);
+      margin-bottom: 8px;
+    }
+    .section-head h2 {
+      font-size: clamp(26px, 3vw, 34px);
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+      color: var(--ink);
+    }
+    .section-head p {
+      max-width: 460px;
+      font-size: 15px;
+      color: var(--ink-muted);
+    }
+
+    /* Feature Bento Grid */
+    .bento {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    }
+    .card:hover {
+      transform: translateY(-2px);
+      border-color: #B6CEC2;
+      box-shadow: 0 14px 32px rgba(14, 52, 37, 0.07);
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .card h3 { font-size: 18px; font-weight: 700; color: var(--ink); }
+    .card-badge {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: var(--surface-soft);
+      color: var(--pine-800);
+    }
+    .card p { font-size: 14px; color: var(--ink-muted); margin-bottom: 16px; }
+    .cmd-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .cmd-pill {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 7px;
+      background: #F2F6F4;
+      color: var(--pine-800);
+      border: 1px solid #DDE6E1;
+    }
+
+    /* Safety Band */
+    .safety-section {
+      background: var(--pine-900);
+      color: #EFF6F2;
+      border-top: 1px solid rgba(52, 211, 153, 0.18);
+      border-bottom: 1px solid rgba(52, 211, 153, 0.18);
+    }
+    .safety-section .section-eyebrow { color: #6EE7B7; }
+    .safety-section h2 { color: #FFFFFF; }
+    .safety-section .section-head p { color: #9BB4A9; }
+    .safety-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+    }
+    .safety-card {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(110, 231, 183, 0.18);
+      border-radius: var(--radius);
+      padding: 22px;
+    }
+    .safety-card .tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--gold-soft);
+      background: rgba(229, 185, 92, 0.14);
+      border: 1px solid rgba(229, 185, 92, 0.3);
+      padding: 3px 9px;
+      border-radius: 6px;
+      margin-bottom: 12px;
+    }
+    .safety-card h3 { font-size: 16.5px; font-weight: 700; margin-bottom: 8px; color: #FFFFFF; }
+    .safety-card p { font-size: 13.5px; color: #A6BEB3; line-height: 1.6; }
+
+    /* Agent Prompt Section */
+    .agent-grid {
+      display: grid;
+      grid-template-columns: 0.9fr 1.1fr;
+      gap: 28px;
+      align-items: start;
+    }
+    .prompt-card {
+      background: #0C1A15;
+      color: #DCEAE3;
+      border-radius: 18px;
+      border: 1px solid #1E3B2F;
+      overflow: hidden;
+      box-shadow: 0 18px 42px rgba(10, 30, 22, 0.14);
+    }
+    .prompt-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 18px;
+      background: rgba(255, 255, 255, 0.04);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: #9BB7AA;
+    }
+    .prompt-body {
+      padding: 18px 20px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.68;
+      white-space: pre-wrap;
+      color: #D2E4DB;
+      max-height: 320px;
+      overflow-y: auto;
+    }
+    .agent-points {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .point {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 18px 20px;
+    }
+    .point h3 { font-size: 16px; font-weight: 700; margin-bottom: 5px; }
+    .point p { font-size: 13.5px; color: var(--ink-muted); }
+
+    /* Promo Gallery */
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    .og-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .og-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 32px rgba(14, 52, 37, 0.08);
+    }
+    .og-card img {
+      width: 100%;
+      aspect-ratio: 16 / 8.4;
+      object-fit: cover;
+      display: block;
+      border-bottom: 1px solid var(--line);
+      background: #0A1813;
+    }
+    .og-meta {
+      padding: 15px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .og-meta strong { font-size: 14px; display: block; }
+    .og-meta span { font-size: 12px; color: var(--ink-muted); font-family: var(--font-mono); }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--line);
+      padding: 36px 0 48px;
+      color: var(--ink-muted);
+      font-size: 13.5px;
+    }
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      font-weight: 500;
+    }
+    .footer-links a:hover { color: var(--pine-700); }
+    .motto {
+      font-family: var(--font-serif);
+      color: #8C6418;
+      border: 1px solid #D9BE85;
+      background: rgba(212, 161, 67, 0.08);
+      padding: 3px 10px;
+      border-radius: 6px;
+      letter-spacing: 0.14em;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
+    @media (max-width: 960px) {
+      .hero-grid, .agent-grid { grid-template-columns: 1fr; }
+      .bento, .gallery { grid-template-columns: repeat(2, 1fr); }
+      .safety-grid, .stats-card { grid-template-columns: repeat(2, 1fr); }
+      .nav-links { display: none; }
+      .section-head { flex-direction: column; align-items: flex-start; }
+    }
+    @media (max-width: 640px) {
+      .bento, .gallery, .safety-grid, .stats-card { grid-template-columns: 1fr; }
+      .hero { padding: 52px 0 68px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#">
+        <span class="brand-mark">
+          <svg width="20" height="20" viewBox="0 0 48 48" fill="none">
+            <path d="M24 6L35 20H29L37 31H27V41H21V31H11L19 20H13L24 6Z" fill="#E6F8F0"/>
+            <rect x="20" y="37" width="8" height="4" rx="1.5" fill="#F4D58D"/>
+          </svg>
+        </span>
+        <span>seu-cli</span>
+        <span class="ver-badge">v0.11.0</span>
+      </a>
+
+      <nav class="nav-links" aria-label="主导航">
+        <a href="#services">校园服务</a>
+        <a href="#safety">安全边界</a>
+        <a href="#agent">Agent 接入</a>
+        <a href="#media">宣传 OG 图</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="btn btn-ghost btn-sm" href="https://www.npmjs.com/package/@anbc_17/seu-cli" target="_blank" rel="noreferrer">npm</a>
+        <a class="btn btn-primary btn-sm" href="https://github.com/xiaoan17/seu-cli" target="_blank" rel="noreferrer">GitHub 仓库</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="eyebrow"><span class="dot"></span>SOUTHEAST UNIVERSITY · 东南大学 macOS CLI</div>
+          <h1>在终端与 <em>AI Agent</em> 中，<br/>安全调用校园服务</h1>
+          <p class="hero-lead">
+            把东南大学高频校园事务统一成结构化 JSON 命令行——覆盖校园卡消费与充值探测、研究生成绩课表、空闲教室、体育场馆、财务报销、校园网、报修与公开通知。只读优先、严格核验、绝不自动扣款。
+          </p>
+
+          <div class="install-box">
+            <code><span class="pr">$</span>npm install -g <span class="pkg">@anbc_17/seu-cli</span></code>
+            <button class="copy-btn" type="button" data-copy="npm install -g @anbc_17/seu-cli">复制命令</button>
+          </div>
+
+          <div class="hero-cta">
+            <a class="btn btn-hero-light" href="https://github.com/xiaoan17/seu-cli" target="_blank" rel="noreferrer">前往 GitHub 仓库 →</a>
+            <a class="btn btn-hero-dark" href="#agent">获取 Agent Prompt</a>
+            <a class="btn btn-hero-dark" href="https://github.com/xiaoan17/seu-cli/releases/tag/v0.11.0" target="_blank" rel="noreferrer">v0.11.0 离线包</a>
+          </div>
+        </div>
+
+        <div class="terminal" id="demo">
+          <div class="term-top">
+            <div class="term-dots"><span></span><span></span><span></span></div>
+            <div class="term-tabs" role="tablist" aria-label="命令输出演示">
+              <button class="term-tab active" role="tab" aria-selected="true" data-tab="spending">spending</button>
+              <button class="term-tab" role="tab" aria-selected="false" data-tab="classrooms">classrooms</button>
+              <button class="term-tab" role="tab" aria-selected="false" data-tab="recharge">recharge</button>
+              <button class="term-tab" role="tab" aria-selected="false" data-tab="grades">grades</button>
+              <button class="term-tab" role="tab" aria-selected="false" data-tab="notices">notices</button>
+            </div>
+          </div>
+          <div class="term-body">
+            <div class="term-cmd" id="term-cmd"></div>
+            <pre class="term-pre" id="term-out"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="container stats">
+      <div class="stats-card">
+        <div class="stat">
+          <div class="stat-val">20 项</div>
+          <div class="stat-label">已接入东南大学校园服务与公开源</div>
+        </div>
+        <div class="stat">
+          <div class="stat-val">1,440+</div>
+          <div class="stat-label">自动化测试与只读安全守卫</div>
+        </div>
+        <div class="stat">
+          <div class="stat-val">0 扣款</div>
+          <div class="stat-label">充值与报修仅预填，提交一律交回本人</div>
+        </div>
+        <div class="stat">
+          <div class="stat-val">macOS</div>
+          <div class="stat-label">Go + Swift 原生双架构（arm64 / x64）</div>
+        </div>
+      </div>
+    </div>
+
+    <section id="services">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-eyebrow">Campus Capabilities</div>
+            <h2>一站式校园服务能力矩阵</h2>
+          </div>
+          <p>所有业务命令统一向 stdout 输出 JSON 对象，退出码严格区分成功（0）、业务未完成（1）与参数错误（2）。</p>
+        </div>
+
+        <div class="bento">
+          <article class="card">
+            <div>
+              <div class="card-head">
+                <h3>校园卡与充值</h3>
+                <span class="card-badge">生活账务</span>
+              </div>
+              <p>实时查询余额与近 N 天消费明细（自动按日、按商户与餐饮分类统计），支持低余额阈值告警与充值页预填（不下单、不扣款）。</p>
+            </div>
+            <div class="cmd-list">
+              <span class="cmd-pill">balance</span>
+              <span class="cmd-pill">spending --days 7</span>
+              <span class="cmd-pill">recharge status</span>
+              <span class="cmd-pill">recharge alert</span>
+            </div>
+          </article>
+
+          <article class="card">
+            <div>
+              <div class="card-head">
+                <h3>教务与研究生服务</h3>
+                <span class="card-badge">学业查询</span>
+              </div>
+              <p>只读查询研究生成绩单与规格化平均成绩、课表考试、可选证明类型、素养讲座公告、学位进度指引与本科评教状态。</p>
+            </div>
+            <div class="cmd-list">
+              <span class="cmd-pill">grades</span>
+              <span class="cmd-pill">academic timetable</span>
+              <span class="cmd-pill">academic lectures</span>
+              <span class="cmd-pill">evaluation</span>
+            </div>
+          </article>
+
+          <article class="card">
+            <div>
+              <div class="card-head">
+                <h3>教室与体育场馆</h3>
+                <span class="card-badge">校园空间</span>
+              </div>
+              <p>支持校区与楼宇简称（如「九龙湖」「教一」）查询当日空闲教室，以及场馆预约记录、可预约资源与实时时段。</p>
+            </div>
+            <div class="cmd-list">
+              <span class="cmd-pill">classrooms --campus 九龙湖</span>
+              <span class="cmd-pill">sports --resources</span>
+              <span class="cmd-pill">activities</span>
+            </div>
+          </article>
+
+          <article class="card">
+            <div>
+              <div class="card-head">
+                <h3>财务缴费与科研经费</h3>
+                <span class="card-badge">财务综合</span>
+              </div>
+              <p>只读查看欠费部门与电子票据，以及在办/历史报销单、分批发放酬金与经费负责人项目余额。</p>
+            </div>
+            <div class="cmd-list">
+              <span class="cmd-pill">finance bills</span>
+              <span class="cmd-pill">finance invoices</span>
+              <span class="cmd-pill">finance projects</span>
+              <span class="cmd-pill">finance reimbursements</span>
+            </div>
+          </article>
+
+          <article class="card">
+            <div>
+              <div class="card-head">
+                <h3>校园网、报修与图书馆</h3>
+                <span class="card-badge">日常保障</span>
+              </div>
+              <p>查询网费流量与月账单、追踪报修进度并预填报修单（交本人提交），查看图书在借记录与研修间占用时段。</p>
+            </div>
+            <div class="cmd-list">
+              <span class="cmd-pill">network summary</span>
+              <span class="cmd-pill">repair history</span>
+              <span class="cmd-pill">library loans</span>
+              <span class="cmd-pill">library rooms</span>
+            </div>
+          </article>
+
+          <article class="card">
+            <div>
+              <div class="card-head">
+                <h3>公开通知、门户与诊断</h3>
+                <span class="card-badge">信息聚合</span>
+              </div>
+              <p>多部门公开通知与讲座聚合、校历接驳车、门户待办与申请进度，配合 `doctor`、`schema` 与钥匙串自动登录顺畅运行。</p>
+            </div>
+            <div class="cmd-list">
+              <span class="cmd-pill">notices digest</span>
+              <span class="cmd-pill">portal tasks</span>
+              <span class="cmd-pill">campus calendar</span>
+              <span class="cmd-pill">doctor</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="safety-section" id="safety">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-eyebrow">Engineering Guardrails</div>
+            <h2>为 AI Agent 设计的安全与隐私边界</h2>
+          </div>
+          <p>不是盲目点击页面的自动化脚本，而是一套面向人机协作、带硬性代码守卫的校园数据接口。</p>
+        </div>
+
+        <div class="safety-grid">
+          <div class="safety-card">
+            <span class="tag">READ-ONLY FIRST</span>
+            <h3>只读优先，绝不越权提交</h3>
+            <p>查询命令不点提交按钮、不改筛选表单；充值仅预填金额与方式、报修仅预填表单，最终确认始终交由本人操作。</p>
+          </div>
+          <div class="safety-card">
+            <span class="tag">PRIVACY MINIMAL</span>
+            <h3>隐私与票据硬守卫</h3>
+            <p>自动剥离借用人、手机号、邮箱、事由等无关隐私字段；认证票据与支付链接一旦出现在回执中，Go 侧直接判为未核验并拦截。</p>
+          </div>
+          <div class="safety-card">
+            <span class="tag">STRICT VERIFY</span>
+            <h3>绝不把报错谎报为「无数据」</h3>
+            <p>仅服务端明确返回空列表才算空；页面结构变化、分页失步或停在 VPN 网关时，返回可定位的 `state` 与 `reason` 诊断码。</p>
+          </div>
+          <div class="safety-card">
+            <span class="tag">KEYCHAIN SAFE</span>
+            <h3>钥匙串登录，零明文泄漏</h3>
+            <p>可选通过 macOS Keychain 自动完成登录续期，遇到验证码立即 `handOff` 交回用户；凭据永不打印到 stdout 或日志。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="agent">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-eyebrow">AI Agent Ready</div>
+            <h2>30 秒接入你的 AI 助手</h2>
+          </div>
+          <p>将右侧 Prompt 直接发给具备终端权限的 Claude Code、Codex 或本地 Agent，即可自动完成安装、环境自检与查询。</p>
+        </div>
+
+        <div class="agent-grid">
+          <div class="agent-points">
+            <div class="point">
+              <h3>1. 自描述命令契约（Schema）</h3>
+              <p>Agent 可先运行 <code>seu-cli list</code> 与 <code>seu-cli schema &lt;命令&gt;</code>，直接获取全部参数、登录要求与操作影响等级，告别幻觉调用。</p>
+            </div>
+            <div class="point">
+              <h3>2. 内置 Agent Skill 规范包</h3>
+              <p>仓库自带 <code>skill/seu-cli/SKILL.md</code> 与完整状态码/重试手册，可直接挂载到支持 Skills 的 Agent 框架中。</p>
+            </div>
+            <div class="point">
+              <h3>3. 会话复用与平滑接管</h3>
+              <p>基于 Ego Lite 的 <code>ego-browser</code> 复用校园登录态；遇 <code>login_required</code> 时停在对应空间，用户登录后加 <code>--space &lt;id&gt; --resume</code> 无缝继续。</p>
+            </div>
+          </div>
+
+          <div class="prompt-card">
+            <div class="prompt-head">
+              <span>AGENT ONBOARDING PROMPT</span>
+              <button class="copy-btn" type="button" id="copy-prompt-btn">复制完整 Prompt</button>
+            </div>
+            <div class="prompt-body" id="agent-prompt">请在我的 Mac 上安装并使用 seu-cli（https://github.com/xiaoan17/seu-cli）。
+
+1. 确认当前终端在 macOS（Apple Silicon 或 Intel）上，且 Node.js 版本为 18 或更新。
+   复用已安装的 @anbc_17/seu-cli。需要安装时运行 npm install -g @anbc_17/seu-cli。
+2. 运行 seu-cli --version 和 seu-cli doctor。用 seu-cli list 查找服务，再用
+   seu-cli schema &lt;命令路径&gt; 确认参数、登录要求和操作影响。
+3. 网页业务需要 Ego Lite 的 ego-browser。若返回 login_required，让我在已打开的空间完成登录，
+   随后保留原命令和参数，加上 --space &lt;space&gt; --resume 继续。
+4. 汇报安装版本，并根据业务命令返回的 JSON 给出查询结论或具体阻塞状态。
+
+我的任务是查最近 7 天的校园卡消费，告诉我总额和消费金额最高的三个商户。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="media" style="padding-top: 12px;">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-eyebrow">Social &amp; OpenGraph Assets</div>
+            <h2>宣传 OG 图与社区分享卡片</h2>
+          </div>
+          <p>专为 GitHub Social Preview（2:1）、OpenGraph 链接卡片与社区推文准备的高清 PNG 素材。</p>
+        </div>
+
+        <div class="gallery">
+          <article class="og-card">
+            <a href="./assets/og-main.png" target="_blank" rel="noreferrer">
+              <img src="./assets/og-main.png" alt="seu-cli 主宣传 OG 图" loading="lazy" />
+            </a>
+            <div class="og-meta">
+              <div>
+                <strong>主视觉 / GitHub Social Preview</strong>
+                <span>og-main.png · 1920×960 (2:1)</span>
+              </div>
+              <a class="btn btn-ghost btn-sm" href="./assets/og-main.png" download>下载</a>
+            </div>
+          </article>
+
+          <article class="og-card">
+            <a href="./assets/og-features.png" target="_blank" rel="noreferrer">
+              <img src="./assets/og-features.png" alt="seu-cli 校园服务能力矩阵 OG 图" loading="lazy" />
+            </a>
+            <div class="og-meta">
+              <div>
+                <strong>校园服务能力矩阵卡片</strong>
+                <span>og-features.png · 2400×1260</span>
+              </div>
+              <a class="btn btn-ghost btn-sm" href="./assets/og-features.png" download>下载</a>
+            </div>
+          </article>
+
+          <article class="og-card">
+            <a href="./assets/og-agent.png" target="_blank" rel="noreferrer">
+              <img src="./assets/og-agent.png" alt="seu-cli AI Agent 安全协作流 OG 图" loading="lazy" />
+            </a>
+            <div class="og-meta">
+              <div>
+                <strong>AI Agent 协作与安全边界图</strong>
+                <span>og-agent.png · 2400×1260</span>
+              </div>
+              <a class="btn btn-ghost btn-sm" href="./assets/og-agent.png" download>下载</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+        <strong style="color:var(--ink);">seu-cli</strong>
+        <span>东南大学校园服务命令行工具（macOS）</span>
+        <span class="motto">止于至善</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/xiaoan17/seu-cli" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="https://www.npmjs.com/package/@anbc_17/seu-cli" target="_blank" rel="noreferrer">npm 包</a>
+        <a href="https://github.com/xiaoan17/seu-cli/releases" target="_blank" rel="noreferrer">Releases</a>
+        <a href="https://github.com/xiaoan17/seu-cli/issues" target="_blank" rel="noreferrer">Issues</a>
+        <a href="https://github.com/xiaoan17/seu-cli/tree/main/skill/seu-cli" target="_blank" rel="noreferrer">Agent Skill</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const DEMOS = {
+      spending: {
+        cmd: '<span class="p">$</span>seu-cli spending <span class="f">--days 7</span>',
+        out: `{
+  <span class="jk">"state"</span>: <span class="js">"ok"</span>,
+  <span class="jk">"source"</span>: <span class="js">"校园卡账单"</span>,
+  <span class="jk">"unit"</span>: <span class="js">"元"</span>,
+  <span class="jk">"summary"</span>: {
+    <span class="jk">"transactions"</span>: <span class="jn">18</span>,
+    <span class="jk">"spent"</span>: <span class="js">"148.50"</span>,
+    <span class="jk">"recognized_dining"</span>: {
+      <span class="jk">"transactions"</span>: <span class="jn">14</span>,
+      <span class="jk">"spent"</span>: <span class="js">"126.00"</span>,
+      <span class="jk">"average"</span>: <span class="js">"9.00"</span>
+    }
+  },
+  <span class="jk">"by_merchant"</span>: [
+    {
+      <span class="jk">"merchant"</span>: <span class="js">"梅园食堂二楼"</span>,
+      <span class="jk">"spent"</span>: <span class="js">"64.00"</span>, <span class="jk">"transactions"</span>: <span class="jn">7</span>
+    }
+  ]
+}`
+      },
+      classrooms: {
+        cmd: '<span class="p">$</span>seu-cli classrooms <span class="f">--campus 九龙湖 --building 教一</span>',
+        out: `{
+  <span class="jk">"state"</span>: <span class="js">"ok"</span>,
+  <span class="jk">"scope"</span>: <span class="js">"classroom_occupancy"</span>,
+  <span class="jk">"campus"</span>: <span class="js">"九龙湖校区"</span>,
+  <span class="jk">"campus_query"</span>: <span class="js">"九龙湖"</span>,
+  <span class="jk">"campus_match"</span>: <span class="js">"short"</span>,
+  <span class="jk">"building"</span>: <span class="js">"教学楼一"</span>,
+  <span class="jk">"count"</span>: <span class="jn">24</span>,
+  <span class="jk">"classrooms"</span>: [
+    {
+      <span class="jk">"classroom_name"</span>: <span class="js">"教一-101"</span>,
+      <span class="jk">"seats"</span>: <span class="jn">120</span>,
+      <span class="jk">"occupied"</span>: <span class="jb">false</span>,
+      <span class="jk">"occupancy"</span>: []
+    }
+  ]
+}`
+      },
+      recharge: {
+        cmd: '<span class="p">$</span>seu-cli recharge status',
+        out: `{
+  <span class="jk">"state"</span>: <span class="js">"ok"</span>,
+  <span class="jk">"service"</span>: <span class="js">"校园卡充值"</span>,
+  <span class="jk">"scope"</span>: <span class="js">"recharge_status"</span>,
+  <span class="jk">"balance"</span>: <span class="js">"42.80"</span>,
+  <span class="jk">"methods"</span>: [<span class="js">"wechat"</span>, <span class="js">"alipay"</span>, <span class="js">"bank"</span>],
+  <span class="jk">"single_limit"</span>: <span class="jn">500</span>,
+  <span class="jk">"order_created"</span>: <span class="jb">false</span>,
+  <span class="jk">"note"</span>: <span class="js">"只读探测充值页状态，不下单、不扣款。"</span>
+}`
+      },
+      grades: {
+        cmd: '<span class="p">$</span>seu-cli grades',
+        out: `{
+  <span class="jk">"state"</span>: <span class="js">"ok"</span>,
+  <span class="jk">"service"</span>: <span class="js">"研究生成绩"</span>,
+  <span class="jk">"summary"</span>: {
+    <span class="jk">"normalized_average"</span>: <span class="js">"89.40"</span>,
+    <span class="jk">"degree_credits"</span>: <span class="jn">18.0</span>,
+    <span class="jk">"non_degree_credits"</span>: <span class="jn">6.0</span>
+  },
+  <span class="jk">"tables"</span>: [
+    <span class="js">"学位课程"</span>, <span class="js">"非学位课程"</span>,
+    <span class="js">"必修环节"</span>, <span class="js">"本科成绩"</span>
+  ]
+}`
+      },
+      notices: {
+        cmd: '<span class="p">$</span>seu-cli notices digest <span class="f">--category 讲座 --days 7</span>',
+        out: `{
+  <span class="jk">"state"</span>: <span class="js">"ok"</span>,
+  <span class="jk">"category"</span>: <span class="js">"讲座"</span>,
+  <span class="jk">"days"</span>: <span class="jn">7</span>,
+  <span class="jk">"count"</span>: <span class="jn">6</span>,
+  <span class="jk">"items"</span>: [
+    {
+      <span class="jk">"date"</span>: <span class="js">"2026-12-08"</span>,
+      <span class="jk">"source"</span>: <span class="js">"研究生院"</span>,
+      <span class="jk">"title"</span>: <span class="js">"前沿交叉学术沙龙与人文素养讲座预告"</span>
+    }
+  ]
+}`
+      }
+    };
+
+    const cmdEl = document.getElementById("term-cmd");
+    const outEl = document.getElementById("term-out");
+    function renderTab(name) {
+      const demo = DEMOS[name] || DEMOS.spending;
+      cmdEl.innerHTML = demo.cmd;
+      outEl.innerHTML = demo.out;
+      document.querySelectorAll(".term-tab").forEach(btn => {
+        const active = btn.dataset.tab === name;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-selected", String(active));
+      });
+    }
+    document.querySelectorAll(".term-tab").forEach(btn => {
+      btn.addEventListener("click", () => renderTab(btn.dataset.tab));
+    });
+    renderTab("spending");
+
+    function bindCopy(btn, getText) {
+      btn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(getText());
+          const prev = btn.textContent;
+          btn.textContent = "已复制 ✓";
+          setTimeout(() => { btn.textContent = prev; }, 1600);
+        } catch {
+          btn.textContent = "复制失败";
+        }
+      });
+    }
+    document.querySelectorAll("[data-copy]").forEach(btn => {
+      bindCopy(btn, () => btn.dataset.copy);
+    });
+    const promptBtn = document.getElementById("copy-prompt-btn");
+    const promptEl = document.getElementById("agent-prompt");
+    if (promptBtn && promptEl) {
+      bindCopy(promptBtn, () => promptEl.textContent);
+    }
+  </script>
+</body>
+</html>
