@@ -189,7 +189,7 @@ seu-cli notices list --days 30              # 读本地已同步的通知，不�
 - `fetch`、`sync`、`digest` 会联网；`list` 和 `digest --stored` 只读本地状态。`sync` 只写本机状态文件，不提交任何业务表单。
 - 状态文件默认在 `~/.seu-cli/notices.json`，目录与文件都只对本人可读，可用 `--state-dir` 或环境变量 `SEU_CLI_STATE_DIR` 改位置。通知里可能带学号、金额等信息，默认不外发。
 - `digest` 默认看最近 7 天（含当天）；看本周讲座用 `seu-cli notices digest --category 讲座`。
-- 结果里的 `sources` 给出每个源本次的状态：`ok`、`http_error`、`network_error`、`timeout`、`parse_empty`、`bad_source`。`parse_empty` 表示页面结构变了或内容由脚本渲染，**不是**「今天没有通知」；`state` 为 `partial` 时部分源失败，`errors` 列出失败源。
+- 结果里的 `sources` 给出每个源本次的状态：`ok`、`http_error`、`network_error`、`timeout`、`parse_empty`、`campus_only`、`bad_source`。`campus_only` 表示栏目只对校内地址开放（校外访问拿到的是一张提示页），连上校园网或 VPN 再抓即可，不需要改通知源；`http_error` 的 `message` 会带上错误页标题（例如 `HTTP 421（升级维护中）`）。`parse_empty` 表示页面结构变了或内容由脚本渲染，**不是**「今天没有通知」；`state` 为 `partial` 时部分源失败，`errors` 列出失败源。
 - 通知源登记在包内的 `internal/notice/sources/*.json`。想在本机加源而不重新编译，把自己的 JSON 放到一个目录，用 `--sources-dir <目录>` 读取；格式与内置文件一致。除 `id`、`name`、`category`、`url`、`evidence`、`note` 外，可用 `site`、`tags`、`pages` + `page_template`（含 `{n}`，n 从 2 开始）、`href_pattern`（只保留匹配的详情链接）、`max_items`（单源最多保留的最新条数）、`allow_hosts`（放行 `seu.edu.cn` 之外的详情域名，例如学院讲座只发在微信公众号）、`encoding`。
 - 列表由接口返回、页面本身没有条目的站点（就业办、大型仪器平台）用 JSON 源：`"format": "json"` 加 `items_path`（点号路径，如 `object.newsPage.list`）、`title_field`、`date_field`，链接用 `url_field` 或 `url_template`（含 `{id}`，配合 `id_field`）；接口只接受 POST 时再加 `"method": "POST"` 和 `form`。
 - 输出按文章身份跨源去重：同一篇通知挂在多个栏目时只保留一条，其余来源记在条目的 `also_in` 里。
@@ -235,6 +235,7 @@ seu-cli notices list --days 30              # 读本地已同步的通知，不�
 
 - 认证域（auth、newids、ids）上出现可见密码框，立刻判「需要登录」。
 - 认证域上只有非密码输入框（验证码、搜索框），或本校页面上出现密码框（页内二次认证弹窗），先按「可能还在中转」等地址停住再下结论。
+- 校外网络下学校会把门户、办事大厅等请求引到 VPN 网关（`vpn.seu.edu.cn`）。网关页没有登录表单，已连 VPN 时会自己跳回目标页，所以同样先等地址停住；停住不动就报 `login_required`，并带 `reason: vpn_gateway` 和 `hint`。`session` 与 `doctor` 的 `campus_session` 也按这条判断，不会把网关页当成可用会话。
 - 隐藏域、未渲染的输入框不算输入框；同源 iframe 里的表单会被读到；裸域 `seu.edu.cn` 算本校；ticket 出现在查询串、hash 或路径段都算中转。
 - 三个时限可用环境变量覆盖（毫秒，缺省 15000 / 3000 / 100）：`SEU_CLI_SIGNON_TIMEOUT`（单点登录跳转最长等待）、`SEU_CLI_SIGNON_SETTLE`（地址停住多久才算停住）、`SEU_CLI_SIGNON_POLL`（轮询间隔）。慢网或慢机器上可以放宽，脏值会被忽略并回落缺省值。
 
@@ -243,6 +244,7 @@ seu-cli notices list --days 30              # 读本地已同步的通知，不�
 | state | 含义 | 处理 |
 | --- | --- | --- |
 | `login_required` | 停在登录页 | 在已打开的空间里完成登录，再带 `--space <编号> --resume` 重跑原命令；或先跑 `seu-cli login` |
+| `login_required` 且 `reason` 为 `vpn_gateway` | 当前网络被引到学校 VPN 网关，统一认证登录解决不了 | 先连上校园网或学校 VPN，再带 `--space <编号> --resume` 重跑原命令 |
 | `login_pending` | 空间已交回给你，等你登录 | 登录后带 `--resume` 继续 |
 | `resume_required` | 空间归你所有 | 确认后带 `--resume` 接管 |
 | `credential_missing`、`credential_unreadable` | 钥匙串里没有或读不到凭据 | 按上面的命令写入或更新凭据 |
