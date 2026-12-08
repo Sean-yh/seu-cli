@@ -25,6 +25,7 @@
 | `space_user_owned` | 空间归用户所有 | 需要用户确认；`logout` 要 `--force` |
 | `browser_timeout` | 等待超时 | 看 `timeout_ms`；可稍后重试一次 |
 | `browser_error` | 浏览器调用失败 | 看 `driver_exit`；检查 Ego Lite 与登录态 |
+| `catalog_unavailable` | `services --live` 读不到工作台 | **不是「没有服务」**；看 `reason` / `requires`，按 `fallback`（`seu-cli services`）读静态登记目录；`retryable` 为假时不要重试 |
 | `error` | 命令内部错误 | 看 `message` |
 
 ## 「没有数据」与「没读出来」

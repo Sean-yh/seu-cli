@@ -22,6 +22,7 @@ type integration struct {
 
 var integrations = []integration{
 	{"校园卡", "https://i.seu.edu.cn/", []string{"seu-cli balance card", "seu-cli spending"}},
+	{"校园卡充值", "https://vcard-app.seu.edu.cn/plat/shouyeUser", []string{"seu-cli recharge status", "seu-cli recharge open", "seu-cli recharge alert"}},
 	{"网络服务", "https://selfservice.seu.edu.cn/Self/", []string{"seu-cli balance network", "seu-cli network summary", "seu-cli network bills", "seu-cli network topups"}},
 	{"报修咨询服务", repairPortal, []string{"seu-cli repair schema", "seu-cli repair draft", "seu-cli repair open", "seu-cli repair prepare", "seu-cli repair history", "seu-cli repair detail"}},
 	{"信息门户应用中心", portalHomeURL, []string{"seu-cli portal apps"}},
@@ -69,20 +70,42 @@ func readWorkbench(ctx context.Context) (workbenchCatalog, error) {
 	var report workbenchCatalog
 	bin, err := campusExecutable()
 	if err != nil {
-		return report, err
+		return report, &workbenchUnavailable{reason: "helper_not_found", message: err.Error()}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "catalog")
 	cmd.WaitDelay = 2 * time.Second
 	output, runErr := cmd.Output()
-	if ctx.Err() != nil {
-		return report, ctx.Err()
+	switch ctx.Err() {
+	case context.DeadlineExceeded:
+		return report, &workbenchUnavailable{reason: "helper_timeout", message: "读取数智东南工作台超时（10 秒）。", retryable: true}
+	case context.Canceled:
+		return report, &workbenchUnavailable{reason: "interrupted", message: "读取数智东南工作台被中断。", retryable: true}
 	}
 	if err := json.Unmarshal(output, &report); err != nil {
-		return report, errors.New("无法读取数智东南工作台目录。")
+		return report, &workbenchUnavailable{reason: "invalid_helper_output", message: "无法读取数智东南工作台目录。", retryable: true}
 	}
-	return report, runErr
+	if runErr != nil && report.Error == "" {
+		return report, &workbenchUnavailable{reason: "helper_failed", message: "seu-campus 读取工作台失败。", retryable: true}
+	}
+	return report, nil
+}
+
+// classifyWorkbench 把读不到工作台的原因归类：没装/找不到 helper、客户端没开或没权限、超时。
+func classifyWorkbench(catalog workbenchCatalog, err error) *workbenchUnavailable {
+	if err != nil {
+		var unavailable *workbenchUnavailable
+		if errors.As(err, &unavailable) {
+			return unavailable
+		}
+		return &workbenchUnavailable{reason: "helper_failed", message: err.Error(), retryable: true}
+	}
+	message := catalog.Error
+	if message == "" {
+		message = "数智东南工作台当前不可读。"
+	}
+	return &workbenchUnavailable{reason: "workbench_unavailable", message: message, retryable: true}
 }
 
 func addServices(root *cobra.Command, commands *registry) {
@@ -102,20 +125,45 @@ func addServices(root *cobra.Command, commands *registry) {
 	}, positional("name", "按应用名称查看详情", "?", nil))
 }
 
+// workbenchUnavailable 区分 --live 读不到工作台的原因，便于判断是否可重试。
+type workbenchUnavailable struct {
+	reason    string
+	message   string
+	retryable bool
+}
+
+func (e *workbenchUnavailable) Error() string { return e.message }
+
+const (
+	workbenchScopeRegistered = "registered_services"
+	workbenchScopeVisible    = "visible_workbench"
+)
+
+var workbenchRequires = []string{"数智东南客户端", "macOS 辅助功能权限"}
+
 func services(ctx context.Context, name string, live bool) result {
+	return servicesWith(ctx, name, live, readWorkbench)
+}
+
+func servicesWith(ctx context.Context, name string, live bool, read func(context.Context) (workbenchCatalog, error)) result {
 	var catalog workbenchCatalog
-	scope := "registered_services"
+	scope := workbenchScopeRegistered
 	if live {
 		var err error
-		catalog, err = readWorkbench(ctx)
+		catalog, err = read(ctx)
 		if err != nil || catalog.Error != "" {
-			message := catalog.Error
-			if message == "" {
-				message = err.Error()
-			}
-			return result{body: object{"state": "catalog_unavailable", "message": message}, code: 1}
+			unavailable := classifyWorkbench(catalog, err)
+			return result{body: object{
+				"state":     "catalog_unavailable",
+				"scope":     workbenchScopeVisible,
+				"reason":    unavailable.reason,
+				"message":   unavailable.message,
+				"requires":  workbenchRequires,
+				"fallback":  "seu-cli services",
+				"retryable": unavailable.retryable,
+			}, code: 1}
 		}
-		scope = "visible_workbench"
+		scope = workbenchScopeVisible
 	} else {
 		catalog.App = appName
 		for _, service := range integrations {
@@ -153,6 +201,9 @@ func services(ctx context.Context, name string, live bool) result {
 	}
 	if live {
 		report["version"], report["build"], report["categories"] = catalog.Version, catalog.Build, catalog.Categories
+	} else {
+		// 静态目录是「已接入 CLI 的服务登记」，不等于工作台当前可见的应用。
+		report["note"] = "这是已接入 CLI 的服务登记，不等于数智东南工作台当前可见的应用；后者用 seu-cli services --live 读取。"
 	}
 	if name == "" {
 		report["services"] = entries
