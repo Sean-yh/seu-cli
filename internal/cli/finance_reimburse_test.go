@@ -937,7 +937,7 @@ func TestReimburseFollowsVerifiedPlatformMenuHandler(t *testing.T) {
 const menuDoc = frameDoc("/YBX/main2.jsp", [
   el("li", {}, [el("a", {
     href: "javascript:void(0)",
-    onclick: "eval('globalMenuEvent')('fpffcj_分批发放酬金查询','518','BX-填写报销单')",
+    onclick: "if(typeof(globalMenuEvent) == 'function'){var result = eval('globalMenuEvent')('fpffcj_分批发放酬金查询','518','BX-填写报销单');if(!result){return;}};if(typeof(customMenuEvent_10970) == 'function'){var result = eval('customMenuEvent_10970()');}",
   }, [], "fpffcj_分批发放酬金查询")], ""),
 ]);
 const gridDoc = frameDoc("/YBX/fpffcj/main2.jsp", [
@@ -996,7 +996,7 @@ func TestReimburseRefusesUnverifiedPlatformMenuHandler(t *testing.T) {
 const menuDoc = frameDoc("/YBX/main2.jsp", [
   el("li", {}, [el("a", {
     href: "javascript:void(0)",
-    onclick: "eval('globalMenuEvent')('fpffcj_分批发放酬金查询','518','BX-填写报销单')",
+    onclick: "if(typeof(globalMenuEvent) == 'function'){var result = eval('globalMenuEvent')('fpffcj_分批发放酬金查询','518','BX-填写报销单');if(!result){return;}};if(typeof(customMenuEvent_10970) == 'function'){var result = eval('customMenuEvent_10970()');}",
   }, [], "fpffcj_分批发放酬金查询")], ""),
 ]);
 installPlatform({ YBX: { src: "/YBX/main2.jsp", doc: menuDoc } });
@@ -1042,7 +1042,7 @@ func TestReimburseReportsMissingPlatformMenuHandler(t *testing.T) {
 const menuDoc = frameDoc("/YBX/main2.jsp", [
   el("li", {}, [el("a", {
     href: "javascript:void(0)",
-    onclick: "eval('globalMenuEvent')('fpffcj_分批发放酬金查询','518','BX-填写报销单')",
+    onclick: "if(typeof(globalMenuEvent) == 'function'){var result = eval('globalMenuEvent')('fpffcj_分批发放酬金查询','518','BX-填写报销单');if(!result){return;}};if(typeof(customMenuEvent_10970) == 'function'){var result = eval('customMenuEvent_10970()');}",
   }, [], "fpffcj_分批发放酬金查询")], ""),
 ]);
 installPlatform({ YBX: { src: "/YBX/main2.jsp", doc: menuDoc } });

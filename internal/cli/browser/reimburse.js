@@ -182,20 +182,63 @@ function reimburseMenuTarget(args) {
     const candidate = parts.find(part => /\.jsp(\?|$)/i.test(part));
     if (candidate) trimmed = candidate;
   }
-  // 地址不在属性里时：看菜单项是不是走平台自己的菜单函数。只解析参数，不执行。
+  // 地址不在属性里时：看菜单项是不是走平台自己的页面打开接口。只解析参数，不执行。
+  const parsePageOpen = raw => {
+    const text = String(raw ?? "");
+    const name = "openExternal";
+    const at = text.indexOf(name);
+    if (at < 0) return null;
+    const tail = text.slice(at + name.length);
+    const open = tail.indexOf("(");
+    const close = open >= 0 ? tail.indexOf(")", open) : -1;
+    if (close <= open) return null;
+    const parsed = (tail.slice(open + 1, close).match(/'([^']*)'|"([^"]*)"/g) ?? []).map(token => token.slice(1, -1));
+    if (parsed.length < 3 || !/^[0-9]+$/.test(parsed[1])) return null;
+    const node = text.match(/setData\(\s*['"]currMenuNodeId['"]\s*,\s*([0-9]+)\s*\)/);
+    return {
+      kind: "page_open",
+      name: "$.page.realOpenExternal",
+      project: parsed[0],
+      winno: parsed[1],
+      label: parsed[2],
+      menu_node_id: node ? node[1] : null,
+    };
+  };
+  // 体检页面打开接口：出现会改数据的字样就拒绝调用；取页面定义与内容属于读取，如实记下。
+  const inspectPageOpen = (document, handler) => {
+    let view = null;
+    try { view = document.defaultView || document.parentWindow || null; } catch { view = null; }
+    let jq = null;
+    try { jq = view ? view.$ : null; } catch { jq = null; }
+    const page = jq ? jq.page : null;
+    const open = page ? page.realOpenExternal : null;
+    if (typeof open !== "function") return { state: "menu_handler_missing", name: handler.name };
+    let source = "";
+    try { source = String(open); } catch { source = ""; }
+    const markers = ["submit", "save", "delete", "update", "insert", "upload", "download", "form"]
+      .filter(word => new RegExp("\\b" + word + "\\b", "i").test(source));
+    if (markers.length) return { state: "menu_handler_unverified", name: handler.name, markers };
+    const reads = ["ajax", "post", "xhr", "fetch"].filter(word => new RegExp("\\b" + word + "\\b", "i").test(source));
+    return { state: "ok", name: handler.name, navigation_requests: reads };
+  };
   const parseHandler = raw => {
     const text = String(raw ?? "");
-    const at = text.indexOf("globalMenuEvent");
-    if (at < 0) return null;
-    const tail = text.slice(at);
-    const open = tail.indexOf("(");
-    if (open < 0) return null;
-    const close = tail.indexOf(")", open);
-    if (close < 0) return null;
-    const group = tail.slice(open + 1, close);
-    const parsed = (group.match(/'([^']*)'|"([^"]*)"/g) ?? []).map(token => token.slice(1, -1));
-    if (parsed.length < 2) return null;
-    return { name: "globalMenuEvent", args: parsed };
+    const name = "globalMenuEvent";
+    let from = 0;
+    for (;;) {
+      const at = text.indexOf(name, from);
+      if (at < 0) return null;
+      const tail = text.slice(at + name.length);
+      const open = tail.indexOf("(");
+      const close = open >= 0 ? tail.indexOf(")", open) : -1;
+      if (close > open) {
+        const group = tail.slice(open + 1, close);
+        const parsed = (group.match(/'([^']*)'|"([^"]*)"/g) ?? []).map(token => token.slice(1, -1));
+        // 页面真实写法里函数名会出现多次（typeof 判断 + eval 调用），只有带参数的那处才算调用。
+        if (parsed.length >= 2) return { name, args: parsed };
+      }
+      from = at + name.length;
+    }
   };
   // 体检：只允许看起来是纯导航的函数，出现可能发请求或改数据的字样就拒绝调用。
   const inspectHandler = (document, name) => {
@@ -216,8 +259,12 @@ function reimburseMenuTarget(args) {
   {
     let raw = "";
     try { raw = String(found[0].getAttribute("onclick") ?? ""); } catch { raw = ""; }
-    handler = parseHandler(raw);
-    if (handler) handlerCheck = inspectHandler(doc, handler.name);
+    handler = parsePageOpen(raw);
+    if (handler) handlerCheck = inspectPageOpen(doc, handler);
+    if (!handler) {
+      handler = parseHandler(raw);
+      if (handler) handlerCheck = inspectHandler(doc, handler.name);
+    }
   }
   if (handler && trimmed !== "" && !/^javascript:/i.test(trimmed) && trimmed !== "#") {
     // 属性里本来就有地址：按地址走，不碰处理脚本。
@@ -284,10 +331,32 @@ function reimburseMenuInvoke(args) {
     if (path !== args.framePath) continue;
     let view = null;
     try { view = inner.defaultView || inner.parentWindow || null; } catch { view = null; }
+    if (args.handler && args.handler.kind === "page_open") {
+      const handler = args.handler;
+      let jq = null;
+      try { jq = view ? view.$ : null; } catch { jq = null; }
+      const page = jq ? jq.page : null;
+      const open = page ? page.realOpenExternal : null;
+      if (typeof open !== "function") return { state: "menu_handler_missing", name: handler.name };
+      try {
+        // 平台自己的顺序：先记下当前菜单节点（纯页面状态），再打开页面。
+        const context = jq ? jq.userContext : null;
+        if (context && typeof context.setData === "function" && handler.menu_node_id) {
+          context.setData("currMenuNodeId", Number(handler.menu_node_id));
+        }
+        // 必须按方法调用：平台实现里用 this 访问页面列表。
+        page.realOpenExternal(handler.project, handler.winno, handler.label);
+      } catch (error) {
+        return { state: "menu_switch_failed", reason: "exception", message: String(error).slice(0, 240) };
+      }
+      return { state: "ok", name: handler.name };
+    }
     let fn = null;
     try { fn = view ? view[args.name] : null; } catch { fn = null; }
     if (typeof fn !== "function") return { state: "menu_handler_missing", name: args.name };
-    try { fn(...args.args); } catch { return { state: "menu_switch_failed", reason: "exception" }; }
+    try { fn.call(view, ...args.args); } catch (error) {
+      return { state: "menu_switch_failed", reason: "exception", message: String(error).slice(0, 240) };
+    }
     return { state: "ok", name: args.name };
   }
   return { state: "frame_not_loaded", frame_path: args.framePath };
@@ -305,8 +374,13 @@ function reimburseFrameView(args) {
   if (location.origin !== args.origin) return { state: "origin_unverified", href_origin: location.origin };
   let frames = [];
   try { frames = [...document.querySelectorAll("iframe")]; } catch { return { state: "frame_unreadable", reason: "top_unreadable" }; }
-  const wanted = args.framePath;
-  const dir = wanted ? wanted.slice(0, wanted.lastIndexOf("/") + 1) : null;
+  const wanted = args.framePath ?? null;
+  // scopePath：只在这个 frame 及其嵌套 frame 里找表（菜单打开的页面属于它自己的 frame 子树）。
+  const scopePath = args.scopePath ?? null;
+  const anchorPath = wanted ?? scopePath;
+  const dir = anchorPath ? anchorPath.slice(0, anchorPath.lastIndexOf("/") + 1) : null;
+  // 页面打开后 frame 地址可能变成同项目下的新路径，所以按项目目录匹配而不是整条路径。
+  const scopeDir = scopePath ? scopePath.slice(0, scopePath.lastIndexOf("/") + 1) : null;
   const docs = [];
   let blocked = 0;
   let readable = 0;
@@ -322,7 +396,12 @@ function reimburseFrameView(args) {
     readable++;
     let path = "";
     try { path = inner.location ? inner.location.pathname : ""; } catch { path = ""; }
-    if (wanted === null || path === wanted) docs.push({ doc: inner, path });
+    if (scopeDir !== null) {
+      if (!path.startsWith(scopeDir)) continue;
+    } else if (wanted !== null && path !== wanted) {
+      continue;
+    }
+    docs.push({ doc: inner, path });
   }
   if (!docs.length) {
     return blocked
@@ -330,30 +409,52 @@ function reimburseFrameView(args) {
       : { state: "frame_not_loaded", frames: frames.length, readable };
   }
   let picked = docs[0];
-  if (wanted === null) {
-    // 菜单函数切过去之后地址未知：必须恰好一个 frame 里有 jqGrid 表头表。
-    const withGrid = docs.filter(entry => {
+  let gridsInScope = 1;
+  if (scopePath !== null || wanted === null) {
+    // 页面打开之后地址未知：把所有 frame（含嵌套一层）都算进来，必须恰好一个可见的 jqGrid 表头表。
+    const nested = [];
+    for (const entry of docs) {
+      let inner = [];
+      try { inner = [...entry.doc.querySelectorAll("iframe")]; } catch { inner = []; }
+      for (const frame of inner) {
+        let innerDoc = null;
+        try { innerDoc = frame.contentDocument; } catch { innerDoc = null; }
+        if (!innerDoc) continue;
+        let innerPath = "";
+        try { innerPath = innerDoc.location ? innerDoc.location.pathname : ""; } catch { innerPath = ""; }
+        nested.push({ doc: innerDoc, path: innerPath, nested: true });
+      }
+    }
+    const all = [...docs, ...nested];
+    const grids = all.map(entry => {
       let tables = [];
       try { tables = [...entry.doc.querySelectorAll("table")]; } catch { tables = []; }
-      return tables.some(table => String(table.className ?? "").split(/\s+/).includes("ui-jqgrid-htable"));
-    });
-    if (!withGrid.length) {
+      const htables = tables.filter(table => String(table.className ?? "").split(/\s+/).includes("ui-jqgrid-htable"));
+      const visible = htables.filter(table => {
+        try { return table.offsetParent !== null; } catch { return false; }
+      });
+      return { entry, htables: htables.length, visible: visible.length };
+    }).filter(item => item.htables > 0);
+    const visibleGrids = grids.filter(item => item.visible > 0);
+    gridsInScope = grids.length;
+    const pool = visibleGrids.length ? visibleGrids : grids;
+    if (!pool.length) {
       return {
         state: "table_not_found",
         frame_path: null,
         frames: frames.length,
-        paths: docs.map(entry => entry.path).slice(0, 6),
+        paths: all.map(entry => entry.path).slice(0, 8),
       };
     }
-    if (withGrid.length > 1) {
+    if (pool.length > 1) {
       return {
         state: "structure_unverified",
         reason: "ambiguous_grids",
-        frames: withGrid.length,
-        paths: withGrid.map(entry => entry.path).slice(0, 6),
+        frames: pool.length,
+        paths: pool.map(item => item.entry.path).slice(0, 8),
       };
     }
-    picked = withGrid[0];
+    picked = pool[0].entry;
   }
   const doc = picked.doc;
   const framePath = picked.path;
@@ -451,7 +552,15 @@ function reimburseFrameView(args) {
     }
   }
   if (candidates.length > 1) {
-    return { state: "structure_unverified", reason: "ambiguous_header_sets", sets: candidates.length };
+    // 同一文档里有多张 jqGrid（例如主表 + 汇总表）：取可见表头最多的那张，仍然并列才报歧义。
+    const visibleCount = set => set.cells.filter(cell => !hiddenCell(cell)).length;
+    const ranked = candidates
+      .map(set => ({ set, visible: visibleCount(set), total: set.labels.length }))
+      .sort((left, right) => right.visible - left.visible || right.total - left.total);
+    if (ranked[0].visible === ranked[1].visible && ranked[0].total === ranked[1].total) {
+      return { state: "structure_unverified", reason: "ambiguous_header_sets", sets: candidates.length };
+    }
+    candidates = [ranked[0].set];
   }
   const chosen = candidates[0];
   const headerCount = chosen.labels.length;
@@ -560,6 +669,24 @@ function reimburseFrameView(args) {
       };
     }
   }
+  let visibilityUnverified = false;
+  if (!columns.length && headerCount) {
+    // 整张表的表头都被判成隐藏：多半是表在未激活的页签里，可见性判不准。
+    // 这时改为不过滤隐藏列（值照原样输出），并如实标注可见性未核验，而不是直接判失败。
+    hiddenColumns.length = 0;
+    droppedDuplicates.length = 0;
+    keptLabelIndex.clear();
+    chosen.labels.forEach((label, index) => {
+      if (checkboxColumns.includes(index)) return;
+      if (label !== "" && keptLabelIndex.has(label)) {
+        droppedDuplicates.push({ index, label, kind: "duplicate", kept_index: keptLabelIndex.get(label) });
+        return;
+      }
+      if (label !== "") keptLabelIndex.set(label, index);
+      columns.push({ field: fieldOf.get(label) ?? "col_" + index, label, index });
+    });
+    visibilityUnverified = true;
+  }
   if (!columns.length) {
     return {
       state: "structure_unverified",
@@ -657,6 +784,8 @@ function reimburseFrameView(args) {
       state: "ok",
       columns,
       columns_source: declared ? "expected_labels" : "page_headers_unverified",
+      columns_visibility: visibilityUnverified ? "unverified" : "verified",
+      grids_in_scope: gridsInScope,
       rows: outRows,
       empty: outRows.length === 0,
       empty_marker: emptyMarker ? emptyMarker.text : null,
@@ -723,19 +852,20 @@ async function reimburseEnter(page) {
 }
 
 // 等目标 frame 加载完再读：loading 只表示还在等，不是最终结论。
-async function reimburseRead(page, framePath, view) {
+async function reimburseRead(page, framePath, view, scopePath = null) {
   // 表格是异步填充的：表还没出来、或主表暂时没行时继续等，到期限才下结论。
   const notReady = value => {
     if (!value || typeof value !== "object") return false;
     if (value.state === "loading" || value.state === "frame_not_loaded" || value.state === "table_not_found") return true;
     if (value.state === "ok" && value.table && value.table.marker_missing === true) return true;
     if (value.state !== "structure_unverified") return false;
-    return ["jqgrid_header_row_missing", "jqgrid_body_table_missing", "empty_without_marker", "frozen_columns_unverified"]
+    return ["jqgrid_header_row_missing", "jqgrid_body_table_missing", "empty_without_marker", "frozen_columns_unverified", "ambiguous_grids", "no_visible_columns"]
       .includes(value.reason ?? "");
   };
   const probe = {
     origin: reimburseOrigin,
     framePath,
+    scopePath,
     columns: view.columns,
     functionSelect: view.function_select,
     yearSelect: view.year_select,
@@ -776,12 +906,13 @@ async function reimburseFollow(page, view) {
   if (found.state !== "ok") return found;
   if (found.handler) {
     const invoked = await page.evaluate(reimburseMenuInvoke, {
-      origin: reimburseOrigin, framePath: view.frame_path, name: found.handler.name, args: found.handler.args,
+      origin: reimburseOrigin, framePath: view.frame_path, name: found.handler.name,
+      args: found.handler.args ?? [], handler: found.handler,
     }).catch(() => null);
     if (!invoked || invoked.state !== "ok") {
       return invoked ?? { state: "menu_switch_failed", reason: "evaluate_failed" };
     }
-    const read = await reimburseRead(page, null, view);
+    const read = await reimburseRead(page, null, view, view.frame_path);
     if (read.state === "ok") {
       return { ...read, menu: { label: view.menu_label, handler: found.handler.name, path: read.frame_path } };
     }
@@ -837,9 +968,15 @@ async function run() {
     emit({ state: "unknown_command", space: input.space ?? null, new_space: false });
     return;
   }
-  const lookup = await lookupTask(reimburseSpace, "reimburse_space_missing");
+  // 跟随菜单的视图每次用独立的新空间：复用空间里平台自己的页签缓存会让页面打不开。
+  const spaceName = view.menu_label ? reimburseSpace + "-" + Date.now().toString(36) : reimburseSpace;
+  const lookup = await lookupTask(spaceName, "reimburse_space_missing");
   if (!lookup) return;
   const { task, newSpace } = lookup;
+  const finishIfOwn = async () => {
+    if (!view.menu_label || !newSpace) return;
+    try { await task.finish({ keep: [] }); } catch {}
+  };
   try {
     const picked = await reimbursePage(task, newSpace);
     if (picked.state !== "ok") {
@@ -901,6 +1038,8 @@ async function run() {
     });
   } catch {
     emit({ state: "browser_error", command, space: task.spaceId, new_space: newSpace });
+  } finally {
+    await finishIfOwn();
   }
 }
 try { await run(); }

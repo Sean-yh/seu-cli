@@ -156,6 +156,8 @@ seu-cli finance projects
 | --- | --- |
 | `finance reimbursements` | 「报销单管理」的报销单列表：报销单号、业务大类、项目号、填写日期、摘要、总金额、状态、实际报销人、打印标识 |
 | `finance projects` | 「经费负责人查询」的经费项目余额：项目代码、项目名称、负责人、年初数、本年收入/预算、本年支出、本年调整、项目余额、冻结数、可用余额、创建时间、操作 |
+| `finance reimbursements --history` | 「历史报销单」：报销单号、项目号、申请日期、实际报销人、状态、备注、入账日期、财务凭证号、申请金额、业务大类 |
+| `finance remuneration` | 「分批发放酬金查询」：预约单号、项目代码、项目名称、状态、酬金性质、发放金额、人员类型、财务凭证、拒绝原因、发放期数、已完成期数、停发原因 |
 
 **边界**：只切换平台自己的菜单、只读表格。不点任何按钮、不填任何输入框、不发任何表单数据；报销、预约、审批、冲销、酬金申报都由本人在平台完成。脚本里有守卫测试断言写操作调用与按钮字样一个都不出现。
 
@@ -164,7 +166,8 @@ seu-cli finance projects
 - 页面上被隐藏的列（例如报销单的预约日期／预约时间／预约窗口／业务类型、经费的预算执行率／执行比例／备注）**不出值**，列在 `skipped_columns` 里；其余列照常输出。
 - 合计行不是数据行。主表没有数据行时按「无数据行」判空（`empty_marker_kind: no_data_rows`），并等满 20 秒确认不是数据还没到；有行却全是空格子仍然报 `structure_unverified`。
 - 金额单位、分页语义、状态列取值范围都未实测，按页面原值输出。
-- `finance reimbursements --history`（历史报销单）与 `finance remuneration`（分批发放酬金查询）目前会报 `menu_target_unverified` / `menu_item_not_found`：这两个菜单的地址写在页面脚本属性里，只读边界内不执行处理脚本，所以**酬金发放查询尚未覆盖**。
+- **历史报销单与酬金**（`finance reimbursements --history`、`finance remuneration`）走的是平台自己的菜单：菜单项的地址不在属性里，脚本只解析出 `$.page.realOpenExternal(项目, 编号, 标签)` 的参数，**先体检这个函数的源码**——出现 `submit`/`save`/`delete`/`update`/`insert`/`upload`/`download`/`form` 任一字样就报 `menu_handler_unverified` 并列出标记，绝不调用；体检通过才调用一次（跳过会 POST 用户上下文的包装函数），然后只在发起菜单的那个 frame 子树里找唯一可见的 jqGrid 读表。这两个命令每次用独立的新空间，跑完即收。
+- 这两个页面的表头未实测，字段按列序生成（`col_<列序>` + `columns_source: page_headers_unverified`）；整张表在未激活页签里导致可见性判不准时，照原样输出并标 `columns_visibility: unverified`。
 - 经费页需要先点「查询」才出数据的情况无法在只读边界内验证；当前账号实测为「无经费项目」。
 
 状态取值：`ok`（退出码 0）、`no_records`，以及失败时的 `login_required`、`menu_function_missing`、`menu_switch_failed`、`menu_item_not_found`、`menu_item_ambiguous`、`menu_target_unverified`、`frame_unreadable`、`frame_not_loaded`、`table_not_found`、`columns_unverified`、`structure_unverified`（含 `cell_count_mismatch`、`empty_without_marker`、`frozen_columns_unverified`、`ambiguous_header_sets`、`ambiguous_body_tables` 等原因）、`unverified`、`reimburse_space_missing`、`reimburse_tab_ambiguous`、`browser_error`、`browser_timeout`。
