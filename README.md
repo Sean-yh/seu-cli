@@ -192,9 +192,38 @@ seu-cli grades
 
 ### `seu-cli evaluation`
 
-读的是 `pjxt.seu.edu.cn` 的本科评教应用，目标是待我评教列表与历史评教记录，**不填写、不提交任何评教**。
+读的是 `pjxt.seu.edu.cn` 的本科评教应用（ehall 系 `wspjyyapp` / 模块 `xspj`），**不填写、不提交任何评教**。
 
-> 注意：这个应用**不能直接打开深链**——EMAP 会直接返回 403。必须走门户应用中心签发的授权入口（门户自己的只读授权查询 `serviceShow` 返回的 `serviceUrl` 带票据）。授权入口接入后本节会补上实测字段。
+**入口必须走门户授权**：这个应用不能直接打开深链——EMAP 会直接返回 403 页面。命令的做法是：
+
+1. 打开门户应用中心 `https://i.seu.edu.cn/`，在同源 iframe 里找到含「本科评教」的 frame；
+2. 从应用中心自己的前端数据里取该应用的 `serviceWid`（`permission` 必须是 `true`）；
+3. 调门户自己的**只读**授权查询 `shell.serviceShow({ params: { serviceId, isMobile: 0 } })`；
+4. `grantData` **恰好一条**才用它的 `serviceUrl` 打开应用；0 条报 `grant_missing`，多于 1 条报 `grant_ambiguous`（只列 `modelName`）。
+
+门户的埋点与收藏类写接口（`visitService` / `collectService` / `serviceCollect` / `checkServiceHealth` / `openService`）一律不调，也不点击磁贴。
+
+返回（每组都带 `state` / `endpoint` / `total_size` / `page_size` / `empty` / `rows` / `missing_fields` / `fields_source`）：
+
+| 字段 | 内容 |
+| --- | --- |
+| `term` | 当前学期 `code` / `name` / `name_en` / `source` |
+| `server_time` | 服务端时间（`CURRTIME`） |
+| `terms` | 学期字典（`DM` / `MC` / `MC_en`） |
+| `counts.pending` | 待评教各类数量（`XSPJSL` / `STPJSL` / `GCXPJSL` / `KTPJSL` / `WPS` / `YPS` / `ZS`） |
+| `counts.history` | 历史评教数量（`XSPJSL` / `GCXPJSL` / `KTPJSL` / `YPS`） |
+| `counts.unread_feedback` | 未读反馈数（`NUM`） |
+| `pending` / `history` | 待我评教 / 历史评教列表 |
+| `failures` / `truncated` / `pagination_semantics` / `notes` | 失败分组、截断标记、分页语义说明、备注 |
+
+**边界与未实测**：
+- **票据保护**：授权地址及其查询参数值绝不进入输出；Go 侧还有一道守卫——回执里只要出现 `gid_=` / `sec_version_` / `service_url` / `serviceUrl` / `grantData` 就整体判 `evaluation_unverified`。
+- 空结果只在服务端自己声明为空（`totalSize` 为 0）时才接受。
+- 本次实测待评教与历史列表都是服务端声明的空表，**问卷行字段名未实测**（`missing_fields` 会如实列出应用代码里声明的全部字段）。
+- 计数类字段的含义、`SFPG` / `SFWC` / `PJFS` 等枚举语义、分页语义均未实测。
+- 页面上的「选择角色」不点击；实测单条授权时不需要点击即可读到数据。
+
+状态取值：`ok`（退出码 0）、`partial`；以及 `login_required`、`login_pending`、`resume_required`、`evaluation_space_missing`、`evaluation_tab_ambiguous`、`portal_frame_missing`、`service_not_found`、`permission_denied`、`grant_unverified`、`grant_missing`、`grant_ambiguous`、`origin_unverified`、`app_forbidden`、`endpoint_missing`、`endpoint_not_allowed`、`request_rejected`、`request_failed`、`response_unverified`、`structure_unverified`、`term_unverified`、`no_current_term`、`fields_unverified`、`evaluation_unverified`、`browser_error`、`browser_timeout`。
 
 ## 教室查借与体育场馆（只读）
 
