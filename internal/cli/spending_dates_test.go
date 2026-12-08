@@ -159,3 +159,117 @@ printf '%s\n' 'SEU_CLI_RESULT {"state":"ok","records":[]}'
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return input
 }
+
+func spendingScript(t *testing.T, fixture string) browserReply {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is needed to run the embedded browser script")
+	}
+	cmd := exec.Command(node, "--input-type=module")
+	cmd.Stdin = strings.NewReader(fixture + readSpending + "\nconsole.log(JSON.stringify(await readBilling(page)));\n")
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("browser script: %v\n%s", err, output)
+	}
+	var reply browserReply
+	if err := json.Unmarshal(output, &reply); err != nil {
+		t.Fatalf("decode %q: %v", output, err)
+	}
+	return reply
+}
+
+// 流水不按入账时间倒序时不再整体失败：一条早于起日的记录不能让读取提前收工，
+// 要读到整页都早于起日为止，再统一排序并标出 reordered。
+func TestSpendingToleratesUnorderedPages(t *testing.T) {
+	reply := spendingScript(t, `
+const input = { start: "2024-03-01", end: "2024-03-04", today: "2024-03-04", yesterday: "2024-03-03" };
+const pages = [
+  [["测试乙", "-2.00", "", "2024-03-02 09:00:00"], ["测试甲", "-1.00", "", "今天 08:00:00"]],
+  [["测试区间外", "-99.00", "", "2024-02-20 10:00:00"], ["测试丙", "-3.00", "", "昨天 12:00:00"]],
+  [["测试丁", "-4.00", "", "2024-03-01 07:00:00"], ["测试区间外", "-99.00", "", "2024-02-28 10:00:00"]],
+  [["测试区间外", "-99.00", "", "2024-02-27 10:00:00"], ["测试区间外", "-99.00", "", "2024-02-26 10:00:00"]],
+  [["不该读到", "-99.00", "", "2024-03-01 00:00:00"], ["不该读到", "-99.00", "", "2024-02-25 10:00:00"]],
+];
+let pageIndex = -1;
+const page = {
+  async click() { pageIndex += 1; },
+  async waitForFunction() {},
+  async evaluate(_view, { pageNumber }) {
+    if (pageNumber === 0) return {};
+    if (pageNumber !== pageIndex + 1 || !pages[pageIndex]) throw new Error("Unexpected page");
+    return { load: {}, total: 10, next: pageIndex + 1 < pages.length, rows: pages[pageIndex] };
+  },
+};
+async function lookupTask() { return null; }
+`)
+	if reply.state() != "ok" || string(reply["reordered"]) != "true" {
+		t.Fatal(reply)
+	}
+	var rows []transaction
+	if err := json.Unmarshal(reply["records"], &rows); err != nil {
+		t.Fatal(err)
+	}
+	var seen []string
+	for _, row := range rows {
+		seen = append(seen, row.Date+" "+row.Time+" "+row.Description)
+	}
+	want := []string{
+		"2024-03-04 08:00:00 测试甲", "2024-03-03 12:00:00 测试丙",
+		"2024-03-02 09:00:00 测试乙", "2024-03-01 07:00:00 测试丁",
+	}
+	if !slices.Equal(seen, want) {
+		t.Fatalf("got %v, want %v", seen, want)
+	}
+}
+
+// 账单页读不出来时要说明卡在第几页的哪一环，而不是只有一个笼统状态。
+func TestSpendingExplainsWhyBillingIsUnavailable(t *testing.T) {
+	for _, test := range []struct {
+		name, dom, reason string
+	}{
+		{"wrong path", `location.pathname = "/campus-card-pc/home";`, "path_not_billing"},
+		{"no table", ``, "table_missing"},
+		{"total unparsed", `nodes[".el-table"] = table(); nodes[".el-pagination__total"] = text("共 1,024 条");`, "pagination_total_unparsed"},
+		{"headers changed", `
+nodes[".el-table"] = table({ headers: ["内容", "金额", "渠道", "入账时间"], rows: [["a", "-1.00", "", "今天 08:00:00"]] });
+nodes[".el-pagination__total"] = text("共 1 条"); nodes[".el-pager .active"] = text("1");
+nodes[".el-pagination .btn-next"] = { disabled: true };`, "columns_unrecognized"},
+		{"nothing wrong on the page", `
+nodes[".el-table"] = table({ headers: ["内容", "金额", "支付方式", "入账时间"], rows: [["a", "-1.00", "", "今天 08:00:00"]] });
+nodes[".el-pagination__total"] = text("共 1 条"); nodes[".el-pager .active"] = text("1");
+nodes[".el-pagination .btn-next"] = { disabled: true };`, "response_not_observed"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			reply := spendingScript(t, `
+const input = { card_origin: "https://card.example", start: "2024-03-01", end: "2024-03-04", today: "2024-03-04", yesterday: "2024-03-03" };
+const location = { origin: "https://card.example", pathname: "/campus-card-pc/billing" };
+const text = value => ({ innerText: value });
+const table = ({ headers = [], rows = [] } = {}) => ({
+  querySelectorAll: selector => selector.includes("th") ? headers.map(text)
+    : rows.map(cells => ({ cells: cells.map(text) })),
+  querySelector: () => null,
+});
+const nodes = {};
+const document = { querySelector: selector => nodes[selector] ?? null, querySelectorAll: () => [] };
+`+test.dom+`
+async function atLogin() { return false; }
+const page = {
+  async click() {},
+  async waitForFunction() {},
+  // 第 0 页的探测照常通过；之后 billingView 一直读不出来，只有诊断函数真的在合成页面上跑。
+  async evaluate(fn, arg) {
+    if (fn === billingView) return arg.pageNumber === 0 ? {} : null;
+    return fn(arg);
+  },
+};
+async function lookupTask() { return null; }
+`)
+			var reason string
+			_ = json.Unmarshal(reply["reason"], &reason)
+			if reply.state() != "billing_unavailable" || reason != test.reason || string(reply["page"]) != "1" {
+				t.Fatal(string(reply["state"]), reason, string(reply["page"]))
+			}
+		})
+	}
+}

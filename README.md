@@ -101,6 +101,8 @@ seu-cli spending --days 7
 
 消费统计按上海时间计算自然日，默认包含当天及之前六天。指定起止日期时，`--from` 和 `--to` 须一起传入，统计包含起止两天。指定区间与 `--days` 择一使用。餐饮支出按商户名称识别。
 
+账单页读不出来时，`billing_unavailable` 会带上 `page`（第几页）和 `reason`：`path_not_billing`、`table_missing`、`still_loading`、`pagination_total_unparsed`、`page_not_active`、`rows_missing`、`next_button_missing`、`columns_unrecognized`、`cell_count_mismatch`、`page_not_advanced`、`response_not_observed`（页面看着正常，但没观察到这一页的数据请求）、`origin_not_card`、`page_unreadable`。流水没有按入账时间倒序排列时不再整体失败：会读到整页都早于起始日期为止，按时间重新排序，并在结果里标 `reordered: true`。
+
 ```bash
 seu-cli spending --from 2026-01-01 --to 2026-01-31
 seu-cli library rooms --campus 九龙湖校区 --area 三楼中厅西侧 --date 2026-12-04
