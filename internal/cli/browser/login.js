@@ -25,10 +25,12 @@ const scrub = text => secrets
   .slice(0, 200);
 
 // 自包含（page.evaluate / waitForFunction 不传闭包，所以不能引用 authHosts）：认证域名和本校域名之外一律不算已登录。
+// VPN 网关（vpn.seu.edu.cn）虽然是本校域名、页面上也可能没有密码框，但停在那里说明还没进到门户，不算已登录。
+// 本校域名只认裸域和它的子域：notseu.edu.cn 这类只是结尾相同的域名不算。
 function loggedIn() {
-  const auth = ["auth.seu.edu.cn", "newids.seu.edu.cn", "ids.seu.edu.cn"];
-  if (auth.includes(location.hostname)) return false;
-  if (!location.hostname.endsWith("seu.edu.cn")) return false;
+  const blocked = ["auth.seu.edu.cn", "newids.seu.edu.cn", "ids.seu.edu.cn", "vpn.seu.edu.cn"];
+  if (blocked.includes(location.hostname)) return false;
+  if (location.hostname !== "seu.edu.cn" && !location.hostname.endsWith(".seu.edu.cn")) return false;
   return !document.querySelector('input[type="password"]');
 }
 
@@ -45,8 +47,9 @@ function clickSubmit() {
   return !!button;
 }
 
+// 落点只作为证据：查询串和 hash 里可能带 ticket、网关令牌之类的一次性凭据，不进结果。
 function pageWhere() {
-  return { host: location.hostname, url: location.href };
+  return { host: location.hostname, url: location.href.split(/[?#]/)[0] };
 }
 
 function pageText() {
@@ -169,9 +172,10 @@ async function interactiveOutcome(task, page) {
   return {
     state: "login_pending",
     space: task.spaceId,
-    reason: atLoginPage ? "login_page" : "session_unverified",
+    reason: stoppedAtGateway ? "vpn_gateway" : atLoginPage ? "login_page" : "session_unverified",
     url: where?.url ?? loginUrl,
-    hint: "请在 Ego Lite 里完成登录；之后用 --space " + task.spaceId + " --resume 继续。",
+    hint: stoppedAtGateway ? gatewayHint
+      : "请在 Ego Lite 里完成登录；之后用 --space " + task.spaceId + " --resume 继续。",
   };
 }
 
