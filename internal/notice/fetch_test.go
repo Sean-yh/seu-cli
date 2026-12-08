@@ -211,3 +211,84 @@ func TestFetchAllDropsFutureDates(t *testing.T) {
 		t.Fatalf("文字日期在未来时应改用路径日期: %+v", result.Items)
 	}
 }
+
+// 站群系统对校外地址返回的提示页（实测财务处栏目的原文节选）。
+const campusOnlyPage = `<!DOCTYPE HTML><html><head><title>提示信息</title></head><body>
+<div class="tip">提示：您当前ip并非校内地址，该信息仅允许校内地址访问</div>
+<a href="javascript:toMain('/')">首页</a><a href="javascript:closeWindow()">关闭此页</a></body></html>`
+
+// 只对校内开放的栏目要和「页面结构变了」分开：前者换个网络就好，后者要改通知源。
+func TestFetchAllTellsCampusOnlyFromParseEmpty(t *testing.T) {
+	padding := strings.Repeat("<!-- padding -->", 2000)
+	longList := listPage + `<p>关于校外访问的说明：该信息仅允许校内地址访问</p>` + padding
+	// 院系列表页普遍很短：页脚或某条通知里碰巧带这句话时，条目必须照常返回。
+	shortList := listPage + `<p>关于校外访问的说明：该信息仅允许校内地址访问</p>`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/campus.htm":
+			fmt.Fprint(w, campusOnlyPage)
+		case "/campus-gbk.htm":
+			encoded, _, err := transform.String(simplifiedchinese.GBK.NewEncoder(), campusOnlyPage)
+			if err != nil {
+				t.Error(err)
+			}
+			w.Header().Set("Content-Type", "text/html; charset=gbk")
+			fmt.Fprint(w, encoded)
+		case "/campus-long.htm":
+			// 套了完整模板的提示页：不靠页面长度区分，抽不到条目才算。
+			fmt.Fprint(w, campusOnlyPage+padding)
+		case "/long.htm":
+			fmt.Fprint(w, longList)
+		case "/short.htm":
+			fmt.Fprint(w, shortList)
+		case "/maintenance.htm":
+			w.WriteHeader(http.StatusMisdirectedRequest)
+			fmt.Fprint(w, "<html><head><title>\n 升级维护中 </title></head><body>本网站正在升级维护中</body></html>")
+		case "/timeout-title.htm":
+			// 错误页标题是远端文本：恰好含超时关键字时不能把 http_error 翻成 timeout。
+			w.WriteHeader(http.StatusInternalServerError)
+			fmt.Fprint(w, "<html><head><title>Client.Timeout context deadline exceeded</title></head><body>500</body></html>")
+		default:
+			fmt.Fprint(w, listPage)
+		}
+	}))
+	defer server.Close()
+
+	source := func(id, path string, pages int) Source {
+		spec := Source{ID: id, Name: id, Category: "其他", URL: server.URL + path, Evidence: EvidenceRead}
+		if pages > 1 {
+			spec.Pages, spec.PageTemplate = pages, server.URL+"/campus.htm?page={n}"
+		}
+		return mustSource(t, spec)
+	}
+	results := FetchAll(context.Background(), Options{Sources: []Source{
+		source("campus", "/campus.htm", 1),
+		source("campus-gbk", "/campus-gbk.htm", 1),
+		source("campus-long", "/campus-long.htm", 1),
+		source("long", "/long.htm", 1),
+		source("short", "/short.htm", 1),
+		source("mixed", "/list.htm", 2),
+		source("maintenance", "/maintenance.htm", 1),
+		source("timeout-title", "/timeout-title.htm", 1),
+	}})
+	for _, index := range []int{0, 1, 2} {
+		if results[index].State != StateCampusOnly || results[index].Count != 0 || !strings.Contains(results[index].Message, "校内") {
+			t.Fatalf("campus-only page must be reported as such: %+v", results[index])
+		}
+	}
+	for _, index := range []int{3, 4} {
+		if !results[index].OK() || results[index].Count != 2 {
+			t.Fatalf("a real list that mentions the phrase is still a list: %+v", results[index])
+		}
+	}
+	// 第一页读得到、后面的页被拦：已经拿到的条目照常返回。
+	if !results[5].OK() || results[5].Count != 2 {
+		t.Fatalf("items already read must survive a blocked later page: %+v", results[5])
+	}
+	if results[6].State != StateHTTPError || results[6].Message != "HTTP 421（升级维护中）" {
+		t.Fatalf("an error page title is the only clue beyond the status: %+v", results[6])
+	}
+	if results[7].State != StateHTTPError || !strings.HasPrefix(results[7].Message, "HTTP 500") {
+		t.Fatalf("a remote page title must not reclassify an HTTP error: %+v", results[7])
+	}
+}

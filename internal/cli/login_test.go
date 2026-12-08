@@ -417,7 +417,9 @@ function makePage() {
     },
     async fill(selector, value) {
       record("fill", { selector, value });
-      if (scenario.fillError && selector.includes(scenario.fillError)) throw new Error("fill failed for " + value);
+      if (scenario.fillError && selector.includes(scenario.fillError)) {
+        throw new Error(scenario.errorMessage ?? ("fill failed for " + value));
+      }
       useView(view);
       const field = globalThis.document.querySelector(selector);
       if (field) field.value = value;
@@ -1179,6 +1181,48 @@ func TestAutoLoginScriptRedactsThePasswordFromErrors(t *testing.T) {
 		t.Fatalf("reply = %#v", run.reply)
 	}
 	assertNoPasswordLeak(t, run)
+}
+
+// 错误文本里的地址不带查询串和 hash：ticket、网关令牌这类一次性凭据不进结果。
+func TestAutoLoginScriptDropsCredentialsFromErrorMessages(t *testing.T) {
+	env := newScriptEnv(t).withSecurity(t)
+	env.env["account"], env.env["password"] = "213000000", testPassword
+	scenario := autoScenario(authFormView(), loggedInView())
+	scenario["fillError"] = "请输入密码"
+	scenario["errorMessage"] = `page.fill: navigating to "https://i.seu.edu.cn/home?ticket=ST-SECRET#/x" timed out`
+	run := runLoginScript(t, env, autoInput(filepath.Join(env.dir, "security")), scenario)
+	message, _ := run.reply["message"].(string)
+	if run.reply["state"] != "login_error" || !strings.Contains(message, "https://i.seu.edu.cn/home") ||
+		strings.Contains(message, "ST-SECRET") || strings.Contains(message, "ticket") {
+		t.Fatalf("reply = %#v", run.reply)
+	}
+	assertNoPasswordLeak(t, run)
+}
+
+// pickTab 与 loggedIn 同一口径：只是结尾相同的域名（notseu.edu.cn）不算本校标签。
+func TestSessionScriptIgnoresLookalikeTabs(t *testing.T) {
+	input := baseInput("session")
+	input["signon"] = object{"timeout": 200, "settle": 0, "poll": 10}
+	run := runLoginScript(t, newScriptEnv(t), input, object{
+		"spaces": []object{loginSpace(8, "agent")},
+		"tabs": []object{
+			{"label": "lookalike", "url": "https://notseu.edu.cn/"},
+			{"label": "blank", "url": "about:blank"},
+		},
+		"initial": loggedInView(), "probe": loggedInView(),
+	})
+	if run.reply["state"] != "ok" {
+		t.Fatalf("reply = %#v", run.reply)
+	}
+	picked := []string{}
+	for _, event := range run.trace {
+		if event["event"] == "page" {
+			picked = append(picked, event["label"].(string))
+		}
+	}
+	if len(picked) != 1 || picked[0] != "blank" {
+		t.Fatalf("picked tabs = %v", picked)
+	}
 }
 
 func TestAutoLoginScriptReportsAMissingForm(t *testing.T) {

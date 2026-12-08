@@ -20,15 +20,20 @@ const campusSpacePrefix = "东南大学";
 
 // 口令只存在这个数组里，用来把任何意外带出来的文本抹掉。
 const secrets = [];
+// 错误文本里常带地址（playwright 会写成 navigating to "https://i.seu.edu.cn/?ticket=ST-…"）：
+// 查询串和 hash 里可能是一次性凭据（统一认证的 ticket、网关的令牌），一律截掉，只留域名和路径。
+const withoutCredentials = text => String(text ?? "").replace(/https?:\/\/[^\s"'<>)\]]+/g, url => url.split(/[?#]/)[0]);
 const scrub = text => secrets
-  .reduce((out, secret) => (secret ? out.split(secret).join("[redacted]") : out), String(text ?? ""))
+  .reduce((out, secret) => (secret ? out.split(secret).join("[redacted]") : out), withoutCredentials(text))
   .slice(0, 200);
 
 // 自包含（page.evaluate / waitForFunction 不传闭包，所以不能引用 authHosts）：认证域名和本校域名之外一律不算已登录。
+// VPN 网关（vpn.seu.edu.cn）虽然是本校域名、页面上也可能没有密码框，但停在那里说明还没进到门户，不算已登录。
+// 本校域名只认裸域和它的子域：notseu.edu.cn 这类只是结尾相同的域名不算。
 function loggedIn() {
-  const auth = ["auth.seu.edu.cn", "newids.seu.edu.cn", "ids.seu.edu.cn"];
-  if (auth.includes(location.hostname)) return false;
-  if (!location.hostname.endsWith("seu.edu.cn")) return false;
+  const blocked = ["auth.seu.edu.cn", "newids.seu.edu.cn", "ids.seu.edu.cn", "vpn.seu.edu.cn"];
+  if (blocked.includes(location.hostname)) return false;
+  if (location.hostname !== "seu.edu.cn" && !location.hostname.endsWith(".seu.edu.cn")) return false;
   return !document.querySelector('input[type="password"]');
 }
 
@@ -45,8 +50,9 @@ function clickSubmit() {
   return !!button;
 }
 
+// 落点只作为证据：查询串和 hash 里可能带 ticket、网关令牌之类的一次性凭据，不进结果。
 function pageWhere() {
-  return { host: location.hostname, url: location.href };
+  return { host: location.hostname, url: location.href.split(/[?#]/)[0] };
 }
 
 function pageText() {
@@ -66,7 +72,9 @@ const isOurs = space => !isHandedOff(space) && !isUserOwned(space);
 function pickTab(tabs) {
   const campus = tabs.filter(tab => {
     try {
-      return new URL(tab.url).hostname.endsWith("seu.edu.cn");
+      // 与 loggedIn 同一口径：只认裸域和它的子域，notseu.edu.cn 这类只是结尾相同的不算本校。
+      const host = new URL(tab.url).hostname;
+      return host === "seu.edu.cn" || host.endsWith(".seu.edu.cn");
     } catch {
       return false;
     }
@@ -169,9 +177,10 @@ async function interactiveOutcome(task, page) {
   return {
     state: "login_pending",
     space: task.spaceId,
-    reason: atLoginPage ? "login_page" : "session_unverified",
+    reason: stoppedAtGateway ? "vpn_gateway" : atLoginPage ? "login_page" : "session_unverified",
     url: where?.url ?? loginUrl,
-    hint: "请在 Ego Lite 里完成登录；之后用 --space " + task.spaceId + " --resume 继续。",
+    hint: stoppedAtGateway ? gatewayHint
+      : "请在 Ego Lite 里完成登录；之后用 --space " + task.spaceId + " --resume 继续。",
   };
 }
 

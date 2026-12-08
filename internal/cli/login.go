@@ -175,7 +175,7 @@ func campusSession(ctx context.Context) object {
 		return object{"state": "invalid_reply"}
 	}
 	report := object{"state": state}
-	for _, key := range []string{"space", "where", "reason"} {
+	for _, key := range []string{"space", "where", "reason", "hint"} {
 		if raw, present := reply[key]; present && len(raw) > 0 && string(raw) != "null" {
 			report[key] = raw
 		}

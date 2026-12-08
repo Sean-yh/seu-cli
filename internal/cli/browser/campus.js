@@ -1,6 +1,27 @@
 
-const emit = value => console.log("SEU_CLI_RESULT " + JSON.stringify(value));
 const authHosts = ["auth.seu.edu.cn", "newids.seu.edu.cn", "ids.seu.edu.cn"];
+// 校外网络访问门户和办事大厅时，学校会先把请求引到这个 VPN 网关；它不是统一认证页，
+// 页面上通常没有任何输入框（实测是一张「请下载并安装客户端」的提示页），在网页里登录解决不了，
+// 要用户本人先连上校园网或学校 VPN。
+const gatewayHost = "vpn.seu.edu.cn";
+const gatewayHint = "学校把这次访问引到了 VPN 网关（" + gatewayHost + "），统一认证登录解决不了："
+  + "先连上校园网或学校 VPN，再带 --resume 继续。";
+// 最近一次 atLogin 的结论是不是「停在 VPN 网关上」。每次 atLogin 开头复位：
+// 一次运行里可能先后看几个页面，只有最后一次的结论算数，
+// 否则「先停在网关、之后页面恢复正常」会把后面无关的 login_required 也染上网关的原因。
+let stoppedAtGateway = false;
+// 这些 reason 本身就是 atLogin 的结论（「停在需要用户操作的页」），停在网关时以网关为准。
+const signonReasons = ["signon_page"];
+// 停在 VPN 网关时，给「需要登录」的结果补上原因：调用方据此知道统一认证的口令不一定够用。
+// 脚本自己给了别的 reason（http_401、store_missing、space_delegated……）时原样保留，
+// 也不补 hint：那些原因与网关无关，reason 说东、hint 说西会让人无从下手。
+function withGateway(value) {
+  if (!stoppedAtGateway || !value || typeof value !== "object") return value;
+  if (value.state !== "login_required" && value.state !== "login_pending") return value;
+  if (value.reason !== undefined && value.reason !== null && !signonReasons.includes(value.reason)) return value;
+  return { ...value, reason: "vpn_gateway", hint: gatewayHint };
+}
+const emit = value => console.log("SEU_CLI_RESULT " + JSON.stringify(withGateway(value)));
 // 单点登录自动跳转的三个时限。缺省值就是历史行为；需要放宽（慢网、慢机器）时，
 // 由调用方在 input.signon 里按项覆盖，例如 input.signon = { settle: 5000 }。
 const signOnDefaults = { timeout: 15000, settle: 3000, poll: 100 };
@@ -115,6 +136,9 @@ function signOnView(hosts) {
   const password = inputs.some(input => input.type === "password");
   // 认证域：没有密码框就一律按「可能还在中转」等地址停住。
   if (hosts.includes(location.hostname)) return { login: true, passing: !password, href, loaded };
+  // VPN 网关：已通过 VPN 认证的会话会自己跳回目标页，所以同样先等地址停住；
+  // 停住不动就和登录页一样，需要用户本人操作。域名写在函数体里是因为 evaluate 不传闭包。
+  if (location.hostname === "vpn.seu.edu.cn") return { login: true, passing: true, gateway: true, href, loaded };
   const campus = location.hostname === "seu.edu.cn" || location.hostname.endsWith(".seu.edu.cn");
   // 本校页面上的密码框可能被 SSO 自己清掉，同样先等地址停住。
   if (campus && password) return { login: true, passing: true, href, loaded };
@@ -135,23 +159,30 @@ async function atLogin(page, timeout = signOnTimeout) {
   let passing = false;
   let href = null;
   let stillSince = Date.now();
+  // 只看本次的结论：上一次调用停在网关不代表这一次也停在网关。
+  stoppedAtGateway = false;
+  // 结论是「停在需要用户操作的页面」且那一页是 VPN 网关时记一笔，emit 会据此补上原因。
+  const conclude = view => {
+    stoppedAtGateway = !!(view?.login && view.gateway);
+    return !!view?.login;
+  };
   for (;;) {
     const view = await page.evaluate(signOnView, authHosts).catch(() => null);
     // 跳转途中文档会短暂读不到；从没见过跳转时读不到就按原样当作不在登录页。
     if (!view) {
       if (!passing) return false;
     } else if (!view.passing) {
-      return view.login;
+      return conclude(view);
     } else {
       passing = true;
       if (view.href !== href || !view.loaded) {
         href = view.href;
         stillSince = Date.now();
       } else if (Date.now() - stillSince >= signOnSettle) {
-        return view.login;
+        return conclude(view);
       }
     }
-    if (Date.now() >= deadline) return !!view?.login;
+    if (Date.now() >= deadline) return conclude(view);
     await new Promise(resolve => setTimeout(resolve, signOnPoll));
   }
 }
