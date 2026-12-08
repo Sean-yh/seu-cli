@@ -84,6 +84,7 @@ seu-cli spending --days 7
 | 待办和申请 | `seu-cli portal tasks`、`seu-cli portal tasks --view applications` | 「我的待办」或「我的申请」首批事项 |
 | 申请进度 | `seu-cli portal application '事项名称' --source '来源'` | 首批列表中唯一匹配的本人 InfoPlus 申请状态 |
 | 财务处缴费 | `seu-cli finance bills`、`seu-cli finance invoices` | 欠费部门汇总、缴费项目、已缴记录；电子票据开票状态与链接（只读） |
+| 研究生成绩 | `seu-cli grades` | 学位课程、非学位课程、必修环节、本科成绩四张表，以及规格化平均成绩与学分汇总（只读） |
 | 校历 | `seu-cli campus calendar` | 当前学年公开校历及附件，用 `--year` 指定学年 |
 | 接驳车 | `seu-cli campus shuttle` | 官方公告和实时班次入口 |
 | 公开通知与讲座 | `seu-cli notices digest --category 讲座` | 全校各部门与学院的公开通知、讲座预告，按分类汇总 |
@@ -142,6 +143,28 @@ seu-cli finance invoices --page-size 5
 - 平台暂停服务（`PAY_STOP_SIGN`）的判定只做文本标记识别。
 
 状态取值：`ok`、`no_paid_records`、`no_invoices`、`partial`，以及失败时的 `login_required`（含 `store_missing`/`signon_page`/`http_401`/`code_401` 四种原因）、`service_suspended`、`token_unverified`、`endpoint_missing`、`endpoint_not_allowed`、`response_unverified`、`structure_unverified`、`fields_unverified`、`unverified`、`finance_space_missing`、`finance_tab_ambiguous`、`browser_error`。只有 `ok` 的退出码是 0；接口返回空列表只有在服务端自己的 `count`/`total` 也是 0 时才接受，否则报 `structure_unverified`，**不会把解析失败当成「没有记录」**。
+
+## 研究生成绩（只读）
+
+```bash
+seu-cli grades
+```
+
+读的是信息门户「我的成绩应用」（ehall），统一认证直接可进。返回四组表与一个汇总：
+
+| 字段 | 内容 |
+| --- | --- |
+| `degree_courses` | 学位课程：课程、课程学分、成绩、规格化成绩、选修学期、成绩属性 |
+| `non_degree_courses` | 非学位课程：同上六列 |
+| `compulsory` | 必修环节：必修环节、学分、成绩 |
+| `undergraduate` | 本科成绩：课程名称、课程学分、选修学期、成绩、成绩属性 |
+| `summary` | `normalized_average`（规格化平均成绩）、`degree_credits`（学位学分）、`elective_credits`（选修学分） |
+
+**核验**：四张表按 `table#xwkTable` / `#xxkTable` / `#bxkTable` / `#bkcjTable` 定位（必须唯一且可见），表头文字逐字且顺序一致才认，每行单元格数必须等于表头数、不得有跨列单元格；表头核验通过且零数据行才算空表，解析不出来一律不算空。汇总按标签抓唯一可见节点，抓不到或形状不是纯数字就缺省并写进 `notes`，不猜。
+
+**边界**：只读 DOM，不点页签、不填表、不发请求、不下载。成绩按页面原值输出，不脱敏、不换算。
+
+状态取值：`ok`（退出码 0）、`no_records`（四表都核验通过但一行都没有），以及 `login_required`、`grades_space_missing`、`grades_tab_ambiguous`、`table_not_found`、`columns_unverified`、`structure_unverified`、`unverified`、`browser_error`、`browser_timeout`。
 
 ## 财务处综合信息平台（报销与经费，只读）
 

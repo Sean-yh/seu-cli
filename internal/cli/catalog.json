@@ -435,5 +435,17 @@
     "read": "入口已见，属于提交类业务。CLI 不提供提交、撤销或修改。",
     "confirmation": "单据填写、提交与审批由本人在平台完成。",
     "source": "https://caiwuchujf.seu.edu.cn/WFManager/home2.jsp"
+  },
+  {
+    "area": "academic",
+    "name": "研究生成绩",
+    "entry": "信息门户 → 应用中心 → 我的成绩应用（ehall）",
+    "evidence": "cli_read",
+    "read": "本人学位课程、非学位课程、必修环节与本科成绩四张表可读，含规格化平均成绩与学位/选修学分汇总。成绩按页面原值输出，不换算。",
+    "confirmation": "成绩认定与更正由教务与研究生院办理，CLI 不提交任何申请。",
+    "commands": [
+      "seu-cli grades"
+    ],
+    "source": "https://ehall.seu.edu.cn/gsapp/sys/wdcjappseu/*default/index.do"
   }
 ]
