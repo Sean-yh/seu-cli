@@ -85,6 +85,10 @@ seu-cli spending --days 7
 | 申请进度 | `seu-cli portal application '事项名称' --source '来源'` | 首批列表中唯一匹配的本人 InfoPlus 申请状态 |
 | 财务处缴费 | `seu-cli finance bills`、`seu-cli finance invoices` | 欠费部门汇总、缴费项目、已缴记录；电子票据开票状态与链接（只读） |
 | 研究生成绩 | `seu-cli grades` | 学位课程、非学位课程、必修环节、本科成绩四张表，以及规格化平均成绩与学分汇总（只读） |
+| 第二课堂 | `seu-cli activities` | 校园活动，以及活动中心 / 我的活动 / 我的学时三个列表（只读） |
+| 本科评教 | `seu-cli evaluation` | 待我评教与历史评教记录（只读） |
+| 教室查借 | `seu-cli classrooms` | 校区/楼栋树，以及指定日期的教室占用情况（只读） |
+| 体育场馆 | `seu-cli sports` | 本人场馆预约、可预约场馆列表与场馆时段（只读） |
 | 校历 | `seu-cli campus calendar` | 当前学年公开校历及附件，用 `--year` 指定学年 |
 | 接驳车 | `seu-cli campus shuttle` | 官方公告和实时班次入口 |
 | 公开通知与讲座 | `seu-cli notices digest --category 讲座` | 全校各部门与学院的公开通知、讲座预告，按分类汇总 |
@@ -165,6 +169,75 @@ seu-cli grades
 **边界**：只读 DOM，不点页签、不填表、不发请求、不下载。成绩按页面原值输出，不脱敏、不换算。
 
 状态取值：`ok`（退出码 0）、`no_records`（四表都核验通过但一行都没有），以及 `login_required`、`grades_space_missing`、`grades_tab_ambiguous`、`table_not_found`、`columns_unverified`、`structure_unverified`、`unverified`、`browser_error`、`browser_timeout`。
+
+## 第二课堂与本科评教（只读）
+
+### `seu-cli activities`
+
+读的是 `dekt.seu.edu.cn/zhtw/`，统一认证直接可进。页面自己的请求形状：`POST /zhtw/ctx` 取菜单，校园活动走 `GET /zhtw/index/loadXywhhd`，三个列表走 `GET /zhtw/zyz/{hdzx,wdhd,zyzck}/ajaxList`（列表模板与查询串都取自子页面本身，菜单令牌只在页面内使用，不进输出）。
+
+返回：
+- `ctx{code, success, menu_count}`；
+- `campus_activities{state, endpoint, rows, empty, missing_fields, fields_source, extend_keys}`；
+- `lists[3]{key, state, endpoint, page, count, page_index, page_size, total_pages, empty, filters, query_keys, page_fields, row_keys, not_registered, rows, fields_source}`，三个 `key` 是 `activity_center` / `my_activities` / `my_hours`；
+- `failures`、`truncated`、`amount_unit`、`pagination_semantics`、`notes`。
+
+**边界与未实测**：
+- **只读**：不报名、不提交、不评价。
+- 学时列表按字段名屏蔽身份与联系方式（`withheld_fields` 如实列出被屏蔽的字段名）。
+- 空结果**只在服务端自己声明为空**（`data` 为空且 `count === 0`）时才接受；页面自带「您还未注册成志愿者」标记时记为 `not_registered`。
+- 学时单位（`fwzsc`）未实测，按原值输出。
+- 只实测过第 1 页、`limit=20`，分页语义未实测。
+- 活动中心与我的活动本次实测为空，其行结构未实测。
+
+### `seu-cli evaluation`
+
+读的是 `pjxt.seu.edu.cn` 的本科评教应用，目标是待我评教列表与历史评教记录，**不填写、不提交任何评教**。
+
+> 注意：这个应用**不能直接打开深链**——EMAP 会直接返回 403。必须走门户应用中心签发的授权入口（门户自己的只读授权查询 `serviceShow` 返回的 `serviceUrl` 带票据）。授权入口接入后本节会补上实测字段。
+
+## 教室查借与体育场馆（只读）
+
+### `seu-cli classrooms`
+
+```bash
+seu-cli classrooms                                   # 校区 → 楼栋树
+seu-cli classrooms --campus 四牌楼校区 --date 2026-12-07
+seu-cli classrooms --campus 四牌楼校区 --building 教一 --seats 100
+```
+
+- 无 `--campus`：`scope: campus_tree`，返回 `campuses[{name, code, buildings[{name, code}]}]`。
+- 有 `--campus`：`scope: classroom_occupancy`，返回每个教室的 `classroom_code` / `classroom_name` / `floor` / `seats` / `exam_seats` / `classroom_type` / `usage_status` / `outlets` / `allow_class_booking` / `allow_self_study` / `occupied` / `occupancy[{start, end, type, type_code}]`。
+- `--date` 默认今天（Asia/Shanghai）；`--building`、`--seats` 需要先给 `--campus`。
+
+**边界与未实测**：
+- 只输出占用日期、起止时间与占用类型；**占用事由、流程号、借用人、电话一律不输出**。
+- 不提供时段筛选：服务端对 `startTime` + `endTime` 组合一律返回「查询失败」。
+- 传多个日期时服务端只按一个日期返回占用，所以只查一天。
+- `--seats` 实测是「上课座位数不小于该值」；座位数与分页上限未实测，接口不返回分页信息，按一次返回的全部行输出。
+- `allowClassBooking` / `allowSelfStudy` / `usageStatus` 按接口原值输出，取值含义未实测。
+- `bookingOrderList` 为 `null` 时按「当日无占用记录」处理，并在 `null_occupancy_rows` 里报出这样的行数。
+
+### `seu-cli sports`
+
+```bash
+seu-cli sports                              # 我的预约
+seu-cli sports --resources                  # 可预约场馆列表
+seu-cli sports --resource 游泳馆 --date 2026-12-07   # 场馆时段
+seu-cli sports --limit 20 --offset 20
+```
+
+- 默认：`scope: my_appointments`，返回 `appointments[{id, resource, resource_type, appointment_date, appointment_date_text, start, end, state, appointment_state, audit_status, appointment_category, need_sign_in, theme, person_times, sign_in_time}]` 与 `total_count`。
+- `--resources`：`scope: resources`，返回 `resources[{id, name, type, capacity, department, campus, building, floor, available_number, state, reservable_status}]`。
+- `--resource`（名称或 id）加 `--date`：`scope: resource_slots`，返回 `slots[{start, end, can_appointment_number, can_appointment_number_desc, can_appointment_number_desc_en}]`。
+
+**边界与未实测**：
+- **只读**：不预约、不取消、不签到。
+- 预约人、手机号、邮箱、部门、流水号、事由一律不输出（请求里的字段选择集也裁掉了它们）。
+- 状态类字段按接口原值输出，枚举含义未实测。
+- 时段查询的 `date` 是 GraphQL `Date` 标量，实测只接受毫秒时间戳（ISO 字符串会被判为空），按所查日期的 UTC+8 正午发送；服务端取日期的口径未实测。
+- 实测 5 个场馆在今天、明天、一周后与 2020-01-01 返回的时段与可约数量完全一致，所以输出的是**资源的时段定义与服务端给出的可约数量原值**，是否随日期变化未实测。
+- 分页只实测过 `first=10`、`offset=0/10`，`totalCount` 与游标未实测。
 
 ## 财务处综合信息平台（报销与经费，只读）
 

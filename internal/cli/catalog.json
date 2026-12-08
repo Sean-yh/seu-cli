@@ -116,11 +116,15 @@
   {
     "area": "academic",
     "name": "第二课堂",
-    "entry": "信息门户 → 应用中心 → 第二课堂",
-    "evidence": "entry_seen",
-    "read": "账号可见第二课堂入口。活动、个人记录和报名资格需在服务页核对。",
-    "confirmation": "本人确认报名或学分申报。",
-    "source": "https://i.seu.edu.cn/"
+    "entry": "信息门户 → 应用中心 → 学生第二课堂（dekt.seu.edu.cn/zhtw）",
+    "evidence": "cli_read",
+    "read": "校园活动列表与「活动中心 / 我的活动 / 我的学时」三个列表可读；学时列表按字段名屏蔽身份与联系方式。空结果只在服务端自己声明为空（data 为空且 count 为 0）时才接受。",
+    "confirmation": "活动报名、提交与评价由本人在系统完成，CLI 不报名、不提交。",
+    "source": "https://dekt.seu.edu.cn/zhtw/",
+    "prepare": "",
+    "commands": [
+      "seu-cli activities"
+    ]
   },
   {
     "area": "academic",
