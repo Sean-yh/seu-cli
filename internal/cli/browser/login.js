@@ -20,8 +20,11 @@ const campusSpacePrefix = "东南大学";
 
 // 口令只存在这个数组里，用来把任何意外带出来的文本抹掉。
 const secrets = [];
+// 错误文本里常带地址（playwright 会写成 navigating to "https://i.seu.edu.cn/?ticket=ST-…"）：
+// 查询串和 hash 里可能是一次性凭据（统一认证的 ticket、网关的令牌），一律截掉，只留域名和路径。
+const withoutCredentials = text => String(text ?? "").replace(/https?:\/\/[^\s"'<>)\]]+/g, url => url.split(/[?#]/)[0]);
 const scrub = text => secrets
-  .reduce((out, secret) => (secret ? out.split(secret).join("[redacted]") : out), String(text ?? ""))
+  .reduce((out, secret) => (secret ? out.split(secret).join("[redacted]") : out), withoutCredentials(text))
   .slice(0, 200);
 
 // 自包含（page.evaluate / waitForFunction 不传闭包，所以不能引用 authHosts）：认证域名和本校域名之外一律不算已登录。
@@ -69,7 +72,9 @@ const isOurs = space => !isHandedOff(space) && !isUserOwned(space);
 function pickTab(tabs) {
   const campus = tabs.filter(tab => {
     try {
-      return new URL(tab.url).hostname.endsWith("seu.edu.cn");
+      // 与 loggedIn 同一口径：只认裸域和它的子域，notseu.edu.cn 这类只是结尾相同的不算本校。
+      const host = new URL(tab.url).hostname;
+      return host === "seu.edu.cn" || host.endsWith(".seu.edu.cn");
     } catch {
       return false;
     }

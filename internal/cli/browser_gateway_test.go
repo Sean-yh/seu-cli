@@ -43,14 +43,19 @@ func TestSignOnViewTreatsTheGatewayAsAStopThatMaySettle(t *testing.T) {
 		`{ host: "vpn.seu.edu.cn", path: "/portal/", inputs: ["text", "password"] }`,
 	} {
 		reply := signOnViewOf(t, step)
-		if reply["login"] != true || reply["passing"] != true {
+		if reply["login"] != true || reply["passing"] != true || reply["gateway"] != true {
 			t.Fatalf("the gateway needs the user once the address settles: %s -> %v", step, reply)
 		}
 	}
-	// 名字相近的别的站点不是网关。
-	other := signOnViewOf(t, `{ host: "webvpn.example.com", path: "/portal/" }`)
-	if other["login"] != false || other["passing"] != false {
-		t.Fatalf("only the campus gateway host counts: %v", other)
+	// 名字相近的别的站点不是网关；本校的其它子域现在也不算（只认 vpn.seu.edu.cn 这一个主机名）。
+	for _, step := range []string{
+		`{ host: "webvpn.example.com", path: "/portal/" }`,
+		`{ host: "webvpn.seu.edu.cn", path: "/portal/" }`,
+	} {
+		other := signOnViewOf(t, step)
+		if other["login"] != false || other["passing"] != false || other["gateway"] != false {
+			t.Fatalf("only the campus gateway host counts: %s -> %v", step, other)
+		}
 	}
 }
 
@@ -75,7 +80,11 @@ console.log(JSON.stringify({ login }));
 	}{
 		{"stopped at the gateway", `[` + gatewayStep + `]`, "login_required", "", true, "vpn_gateway", true},
 		{"handed back at the gateway", `[` + gatewayStep + `]`, "login_pending", "", true, "vpn_gateway", true},
-		{"the script's own reason wins", `[` + gatewayStep + `]`, "login_required", `, reason: "sign_on_incomplete"`, true, "sign_on_incomplete", true},
+		// 脚本自己的具体原因与网关无关：原样保留，也不补 hint（reason 说东、hint 说西没法处理）。
+		{"the script's own reason wins", `[` + gatewayStep + `]`, "login_required", `, reason: "sign_on_incomplete"`, true, "sign_on_incomplete", false},
+		// 来自 atLogin 的结论（财务、报销的 signon_page）在网关上以网关为准。
+		{"an atLogin reason becomes the gateway", `[` + gatewayStep + `]`, "login_required", `, reason: "signon_page"`, true, "vpn_gateway", true},
+		{"passing through the gateway onto a login form", `[` + gatewayStep + `, form]`, "login_required", "", true, nil, false},
 		{"other states are left alone", `[` + gatewayStep + `]`, "route_unverified", "", true, nil, false},
 		{"passing through the gateway", `[` + gatewayStep + `, target]`, "login_required", "", false, nil, false},
 		{"an ordinary login page", `[form]`, "login_required", "", true, nil, false},
@@ -109,6 +118,44 @@ console.log(JSON.stringify({ login }));
 }
 
 // session 是只读探针：门户被引到网关时不能报「会话可用」，落点里也不能带网关令牌。
+// 一次运行里可能先后看几个页面：只有最后一次 atLogin 的结论算数。
+// 先停在网关、之后停在普通登录页或正常页面时，后面无关的 login_required 不能被染上网关的原因。
+func TestGatewayStopDoesNotLeakIntoLaterCalls(t *testing.T) {
+	const probe = `
+const first = await atLogin(pageOf([` + gatewayStep + `]), 2000);
+const second = await atLogin(pageOf([SECOND]), 2000);
+emit({ state: "login_required", space: 7 });
+console.log(JSON.stringify({ first, second }));
+`
+	fast := `{"signon":{"timeout":2000,"settle":0,"poll":5}}`
+	for _, test := range []struct {
+		name   string
+		second string
+		login  bool
+	}{
+		{"a real login form afterwards", "form", true},
+		{"an ordinary campus page afterwards", "target", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			scenario := strings.Replace(probe, "SECOND", test.second, 1)
+			output := signOnOutput(t, fast, scenario)
+			var result object
+			for _, line := range output {
+				if raw, ok := strings.CutPrefix(line, "SEU_CLI_RESULT "); ok {
+					result = decodeObject(t, raw)
+				}
+			}
+			verdict := decodeObject(t, output[len(output)-1])
+			if verdict["first"] != true || verdict["second"] != test.login {
+				t.Fatalf("verdict = %v", verdict)
+			}
+			if result["reason"] != nil || result["hint"] != nil {
+				t.Fatalf("the earlier gateway stop must not explain a later stop: %v", result)
+			}
+		})
+	}
+}
+
 func TestSessionScriptDoesNotTrustTheGateway(t *testing.T) {
 	gateway := object{
 		"host": "vpn.seu.edu.cn", "path": "/portal/shortcut.html",

@@ -6,14 +6,20 @@ const authHosts = ["auth.seu.edu.cn", "newids.seu.edu.cn", "ids.seu.edu.cn"];
 const gatewayHost = "vpn.seu.edu.cn";
 const gatewayHint = "学校把这次访问引到了 VPN 网关（" + gatewayHost + "），统一认证登录解决不了："
   + "先连上校园网或学校 VPN，再带 --resume 继续。";
-// 本次运行里有没有哪个页面停在 VPN 网关上，由 atLogin 记录。
+// 最近一次 atLogin 的结论是不是「停在 VPN 网关上」。每次 atLogin 开头复位：
+// 一次运行里可能先后看几个页面，只有最后一次的结论算数，
+// 否则「先停在网关、之后页面恢复正常」会把后面无关的 login_required 也染上网关的原因。
 let stoppedAtGateway = false;
+// 这些 reason 本身就是 atLogin 的结论（「停在需要用户操作的页」），停在网关时以网关为准。
+const signonReasons = ["signon_page"];
 // 停在 VPN 网关时，给「需要登录」的结果补上原因：调用方据此知道统一认证的口令不一定够用。
-// 脚本自己已经给了 reason 或 hint 的不覆盖。
+// 脚本自己给了别的 reason（http_401、store_missing、space_delegated……）时原样保留，
+// 也不补 hint：那些原因与网关无关，reason 说东、hint 说西会让人无从下手。
 function withGateway(value) {
   if (!stoppedAtGateway || !value || typeof value !== "object") return value;
   if (value.state !== "login_required" && value.state !== "login_pending") return value;
-  return { ...value, reason: value.reason ?? "vpn_gateway", hint: value.hint ?? gatewayHint };
+  if (value.reason !== undefined && value.reason !== null && !signonReasons.includes(value.reason)) return value;
+  return { ...value, reason: "vpn_gateway", hint: gatewayHint };
 }
 const emit = value => console.log("SEU_CLI_RESULT " + JSON.stringify(withGateway(value)));
 // 单点登录自动跳转的三个时限。缺省值就是历史行为；需要放宽（慢网、慢机器）时，
@@ -153,9 +159,11 @@ async function atLogin(page, timeout = signOnTimeout) {
   let passing = false;
   let href = null;
   let stillSince = Date.now();
+  // 只看本次的结论：上一次调用停在网关不代表这一次也停在网关。
+  stoppedAtGateway = false;
   // 结论是「停在需要用户操作的页面」且那一页是 VPN 网关时记一笔，emit 会据此补上原因。
   const conclude = view => {
-    if (view?.login && view.gateway) stoppedAtGateway = true;
+    stoppedAtGateway = !!(view?.login && view.gateway);
     return !!view?.login;
   };
   for (;;) {

@@ -9,7 +9,7 @@ import (
 const signOnViewProbe = `
 const page = pageOf([STEP]);
 const view = await page.evaluate(signOnView, authHosts);
-console.log(JSON.stringify({ login: view.login, passing: view.passing, loaded: view.loaded }));
+console.log(JSON.stringify({ login: view.login, passing: view.passing, loaded: view.loaded, gateway: view.gateway ?? false }));
 `
 
 // 走完整的等待循环：login 是结论，looks 是看了几眼。

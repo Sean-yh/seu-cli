@@ -141,7 +141,7 @@ seu-cli finance invoices --page-size 5
 - `pdfUrl` 是永久链接还是短时效签名——只输出链接，不下载。
 - 平台暂停服务（`PAY_STOP_SIGN`）的判定只做文本标记识别。
 
-状态取值：`ok`、`no_paid_records`、`no_invoices`、`partial`，以及失败时的 `login_required`（含 `store_missing`/`signon_page`/`http_401`/`code_401` 四种原因）、`service_suspended`、`token_unverified`、`endpoint_missing`、`endpoint_not_allowed`、`response_unverified`、`structure_unverified`、`fields_unverified`、`unverified`、`finance_space_missing`、`finance_tab_ambiguous`、`browser_error`。只有 `ok` 的退出码是 0；接口返回空列表只有在服务端自己的 `count`/`total` 也是 0 时才接受，否则报 `structure_unverified`，**不会把解析失败当成「没有记录」**。
+状态取值：`ok`、`no_paid_records`、`no_invoices`、`partial`，以及失败时的 `login_required`（含 `store_missing`/`signon_page`/`http_401`/`code_401` 四种原因；停在 VPN 网关时 `signon_page` 会变成 `vpn_gateway`）、`service_suspended`、`token_unverified`、`endpoint_missing`、`endpoint_not_allowed`、`response_unverified`、`structure_unverified`、`fields_unverified`、`unverified`、`finance_space_missing`、`finance_tab_ambiguous`、`browser_error`。只有 `ok` 的退出码是 0；接口返回空列表只有在服务端自己的 `count`/`total` 也是 0 时才接受，否则报 `structure_unverified`，**不会把解析失败当成「没有记录」**。
 
 ## 财务处综合信息平台（报销与经费，只读）
 
@@ -189,7 +189,7 @@ seu-cli notices list --days 30              # 读本地已同步的通知，不�
 - `fetch`、`sync`、`digest` 会联网；`list` 和 `digest --stored` 只读本地状态。`sync` 只写本机状态文件，不提交任何业务表单。
 - 状态文件默认在 `~/.seu-cli/notices.json`，目录与文件都只对本人可读，可用 `--state-dir` 或环境变量 `SEU_CLI_STATE_DIR` 改位置。通知里可能带学号、金额等信息，默认不外发。
 - `digest` 默认看最近 7 天（含当天）；看本周讲座用 `seu-cli notices digest --category 讲座`。
-- 结果里的 `sources` 给出每个源本次的状态：`ok`、`http_error`、`network_error`、`timeout`、`parse_empty`、`campus_only`、`bad_source`。`campus_only` 表示栏目只对校内地址开放（校外访问拿到的是一张提示页），连上校园网或 VPN 再抓即可，不需要改通知源；`http_error` 的 `message` 会带上错误页标题（例如 `HTTP 421（升级维护中）`）。`parse_empty` 表示页面结构变了或内容由脚本渲染，**不是**「今天没有通知」；`state` 为 `partial` 时部分源失败，`errors` 列出失败源。
+- 结果里的 `sources` 给出每个源本次的状态：`ok`、`http_error`、`network_error`、`timeout`、`parse_empty`、`campus_only`、`bad_source`。`campus_only` 表示栏目只对校内地址开放（校外访问拿到的是一张提示页），连上校园网或 VPN 再抓即可，不需要改通知源；只在**抽不到任何条目**时才按这句话判定，所以列表页里碰巧出现同一句话时条目照常返回。`http_error` 的 `message` 会带上错误页标题（例如 `HTTP 421（升级维护中）`）；标题是远端文本，不会改变错误的分类。`parse_empty` 表示页面结构变了或内容由脚本渲染，**不是**「今天没有通知」；`state` 为 `partial` 时部分源失败，`errors` 列出失败源。
 - 通知源登记在包内的 `internal/notice/sources/*.json`。想在本机加源而不重新编译，把自己的 JSON 放到一个目录，用 `--sources-dir <目录>` 读取；格式与内置文件一致。除 `id`、`name`、`category`、`url`、`evidence`、`note` 外，可用 `site`、`tags`、`pages` + `page_template`（含 `{n}`，n 从 2 开始）、`href_pattern`（只保留匹配的详情链接）、`max_items`（单源最多保留的最新条数）、`allow_hosts`（放行 `seu.edu.cn` 之外的详情域名，例如学院讲座只发在微信公众号）、`encoding`。
 - 列表由接口返回、页面本身没有条目的站点（就业办、大型仪器平台）用 JSON 源：`"format": "json"` 加 `items_path`（点号路径，如 `object.newsPage.list`）、`title_field`、`date_field`，链接用 `url_field` 或 `url_template`（含 `{id}`，配合 `id_field`）；接口只接受 POST 时再加 `"method": "POST"` 和 `form`。
 - 输出按文章身份跨源去重：同一篇通知挂在多个栏目时只保留一条，其余来源记在条目的 `also_in` 里。

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"golang.org/x/text/transform"
@@ -148,14 +149,6 @@ func fetchSource(ctx context.Context, client *http.Client, agent string, source 
 			continue
 		}
 		decoded := decode(body, contentType, source.Encoding)
-		if campusOnly(decoded) {
-			if failure == nil {
-				failed := result
-				failed.State, failed.Message = StateCampusOnly, "该栏目仅允许校内地址访问：连上校园网或 VPN 后重试。"
-				failure = &failed
-			}
-			continue
-		}
 		var stats Stats
 		if source.Format == "json" {
 			stats, err = extractJSON(page, decoded, source)
@@ -165,6 +158,16 @@ func fetchSource(ctx context.Context, client *http.Client, agent string, source 
 		found, dropped := stats.Items, stats.Undated
 		undated += dropped
 		rejected += stats.TitleRejected
+		// 「仅限校内」只在抽不到任何条目时才算数：正常列表页里某条通知或页脚碰巧带这句话时，
+		// 条目必须照常返回（先抽取、后判定，短列表页不会被整页丢掉）。
+		if len(found) == 0 && campusOnly(decoded) {
+			if failure == nil {
+				failed := result
+				failed.State, failed.Message = StateCampusOnly, campusOnlyMessage
+				failure = &failed
+			}
+			continue
+		}
 		if err != nil {
 			if failure == nil {
 				failed := result
@@ -218,16 +221,13 @@ func fetchSource(ctx context.Context, client *http.Client, agent string, source 
 	return result
 }
 
-// 站群系统对校外地址返回一张很短的提示页（HTTP 200，没有任何条目）。
-// 只认短页面：正常列表页里某条通知的标题碰巧带这句话时不能误判。
+// 站群系统对校外地址返回一张提示页（HTTP 200，没有任何条目）。
+// 调用方只在抽不到条目时才问这句话，所以不靠页面长度区分：套了完整模板的提示页同样认得出来。
 var campusOnlyMarks = []string{"并非校内地址", "仅允许校内地址访问"}
 
-const campusOnlyMaxBytes = 16 << 10
+const campusOnlyMessage = "该栏目仅允许校内地址访问：连上校园网或 VPN 后重试。"
 
 func campusOnly(page []byte) bool {
-	if len(page) > campusOnlyMaxBytes {
-		return false
-	}
 	text := string(page)
 	for _, mark := range campusOnlyMarks {
 		if strings.Contains(text, mark) {
@@ -240,12 +240,18 @@ func campusOnly(page []byte) bool {
 var pageTitle = regexp.MustCompile(`(?is)<title[^>]*>\s*(.*?)\s*</title>`)
 
 // errorPageTitle 取出错误页的标题（例如「升级维护中」），让 HTTP 状态码之外多一点线索。
-func errorPageTitle(body []byte, contentType string) string {
-	match := pageTitle.FindSubmatch(decode(body, contentType, ""))
+// 标题是远端文本：按源配置解码，去掉控制字符（ANSI 转义之类），再截到 40 个字。
+func errorPageTitle(body []byte, contentType, forced string) string {
+	match := pageTitle.FindSubmatch(decode(body, contentType, forced))
 	if match == nil {
 		return ""
 	}
-	title := strings.Join(strings.Fields(string(match[1])), " ")
+	title := strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, string(match[1]))), " ")
 	if runes := []rune(title); len(runes) > 40 {
 		title = string(runes[:40])
 	}
@@ -318,7 +324,7 @@ func request(ctx context.Context, client *http.Client, agent, page string, sourc
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode > 299 {
 		head, _ := io.ReadAll(io.LimitReader(response.Body, 8<<10))
-		if title := errorPageTitle(head, response.Header.Get("Content-Type")); title != "" {
+		if title := errorPageTitle(head, response.Header.Get("Content-Type"), source.Encoding); title != "" {
 			return nil, "", fmt.Errorf("HTTP %d（%s）", response.StatusCode, title)
 		}
 		return nil, "", fmt.Errorf("HTTP %d", response.StatusCode)
@@ -332,11 +338,12 @@ func request(ctx context.Context, client *http.Client, agent, page string, sourc
 
 func classify(err error) (string, string) {
 	message := err.Error()
-	if strings.Contains(message, "context deadline exceeded") || strings.Contains(message, "Client.Timeout") {
-		return StateTimeout, "请求超时"
-	}
+	// 先看状态码：错误页标题是远端文本，可能恰好含超时关键字，不能让它把 http_error 翻成 timeout。
 	if strings.HasPrefix(message, "HTTP ") {
 		return StateHTTPError, message
+	}
+	if strings.Contains(message, "context deadline exceeded") || strings.Contains(message, "Client.Timeout") {
+		return StateTimeout, "请求超时"
 	}
 	return StateNetworkError, message
 }
