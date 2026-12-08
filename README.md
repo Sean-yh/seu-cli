@@ -238,6 +238,10 @@ seu-cli classrooms --campus 四牌楼校区 --building 教一 --seats 100
 - 无 `--campus`：`scope: campus_tree`，返回 `campuses[{name, code, buildings[{name, code}]}]`。
 - 有 `--campus`：`scope: classroom_occupancy`，返回每个教室的 `classroom_code` / `classroom_name` / `floor` / `seats` / `exam_seats` / `classroom_type` / `usage_status` / `outlets` / `allow_class_booking` / `allow_self_study` / `occupied` / `occupancy[{start, end, type, type_code}]`。
 - `--date` 默认今天（Asia/Shanghai）；`--building`、`--seats` 需要先给 `--campus`。
+- `--campus` / `--building` 接受名称或编码，**先精确匹配**（名称或编码，优先级不变）；无命中时按简称匹配——去掉「校区」这类后缀后的名字，按相等、前缀或包含命中，命中多条报 `campus_ambiguous` / `building_ambiguous` 并给 `candidates[{name, code}]`，绝不猜。
+- `campus_not_found` / `building_not_found` 附 `available[{name, code}]`，错误自解释。
+- 占用结果里 `campus` / `building` 是**解析出来的名称**，`campus_query` / `building_query` 保留查询值，`campus_match` / `building_match` 标明 `exact` 还是 `short`。
+- 占用结果必须带 `campus_code`（以及给了 `--building` 时的 `building_code`），缺了就判 `classrooms_unverified`；`campus_match` 为 `exact` 时名称或编码必须真的等于查询值。
 
 **边界与未实测**：
 - 只输出占用日期、起止时间与占用类型；**占用事由、流程号、借用人、电话一律不输出**。
