@@ -75,11 +75,15 @@ seu-cli spending --days 7
 | 场景 | 命令 | 返回内容 |
 | --- | --- | --- |
 | 校园卡和网费 | `seu-cli balance` | 校园卡和网费余额。加 `network` 只查询网费余额 |
+| 校园卡充值 | `seu-cli recharge status`、`seu-cli recharge open`、`seu-cli recharge alert` | 充值页可用支付方式与单笔限额；打开并预填充值页；余额是否低于阈值（不扣款） |
 | 校园卡消费 | `seu-cli spending --days 7` | 逐笔流水，按天和商户汇总 |
 | 校园网 | `seu-cli network summary` | 网费余额、已用流量、计费方式 |
 | 校园网账务 | `seu-cli network bills`、`seu-cli network topups` | 校园网门户当前显示的月账单和充值明细 |
 | 报修 | `seu-cli repair history --status 办理中` | 「我的诉求」中指定状态的报修记录 |
 | 研究生课表和考试 | `seu-cli academic timetable`、`seu-cli academic exams` | 当前学期本人可见的课表和考试信息 |
+| 研究生证明 | `seu-cli academic certificate-types` | 当前研究生账号在官方页面可选的证明类型 |
+| 学位进度和校盲评阅书 | `seu-cli academic degree-progress`、`seu-cli academic blind-review` | 官方入口和办理指引 |
+| 素养讲座 | `seu-cli academic lectures --days 30 --limit 10` | 教务处和研究生院公开讲座公告，按发布日期筛选 |
 | 图书借阅 | `seu-cli library loans` | 当前在借记录 |
 | 研修间 | `seu-cli library rooms --campus 九龙湖校区` | 可查询的区域，按区域和日期可查房间占用时段 |
 | 门户应用 | `seu-cli portal apps 课表` | 当前账号可见的匹配入口，省略关键词可查看初始列表 |
@@ -102,7 +106,38 @@ seu-cli spending --from 2026-01-01 --to 2026-01-31
 seu-cli library rooms --campus 九龙湖校区 --area 三楼中厅西侧 --date 2026-12-04
 ```
 
+`academic lectures` 默认返回最近 30 天内发布的最多 20 条公开公告。`--days 0` 可浏览已登记栏目抓取到的历史公告。`academic degree-progress` 与 `academic blind-review` 返回 `scope: official_entry_guide`，个人办理状态需在对应校园页面查看。
+
 研修间的 `segments` 是页面标记的占用或关闭时段，`unoccupied` 是可核验的空闲时段。预约资格和实时余量以图书馆系统为准。查询申请详情时，请使用「我的申请」列表显示的事项名称和来源。实时接驳车班次和预计到站时间可在数智东南「云游东南 → 接驳车」查看。
+
+## 校园卡充值（只探测、只预填，不扣款）
+
+```bash
+seu-cli recharge status                          # 只读：余额、可用支付方式、单笔限额
+seu-cli recharge open --method wechat --amount 100   # 打开充值页并预填，页面交给你
+seu-cli recharge alert --threshold 20            # 余额是否低于阈值，给定时提醒用
+./scripts/seu-recharge-alert.sh 20                # 同一件事，但低于阈值时发一条 macOS 通知
+```
+
+充值页不在学校域名下：`vcard-app.seu.edu.cn/plat/shouyeUser` 的「充值」入口会跳到建行 H5（`app.xiaoyuan.ccb.com`）。未登录时首页只显示「卡片圈存」，脚本会按「全部应用 → 请登录 → 登录」走完统一认证再找「充值」。
+
+| 命令 | 返回内容 |
+| --- | --- |
+| `recharge status` | `card_balance`、`per_transaction_limit`、`methods[]`（`key` / `label` / `selected` / `recommended`）、`recommended_method`（缺省微信）、`bank_card_bound`、`order_created: false` |
+| `recharge open` | `state: page_ready`、`page`、`method`、`method_label`、`amount`；页面已交给本人，不收空间 |
+| `recharge alert` | `state` 为 `ok` 或 `below_threshold`，附 `balance`、`threshold`、`recommended_method` 与下一步命令 |
+
+`scripts/seu-recharge-alert.sh` 包装了 `recharge alert`：低于阈值时发 macOS 通知并打印下一步命令；读不到余额（登录失效等）时以非零码退出，不会被当成「余额充足」。会话过期时会借用 `scripts/seu-auto.sh` 用钥匙串凭据自动登录后重试。
+
+**边界**：
+- **不创建订单、不扣款**：脚本不点「卡片充值」提交按钮，也不调建行的下单、圈存、订阅接口；测试里有守卫断言这些字符串一个都不出现。
+- **微信与支付宝要本人确认**：页面上这两条是跳 App 的小程序支付（`weixin://` / `alipays://`）。桌面浏览器会弹系统「要打开微信吗」弹窗，自动化点不了（自动化环境里表现为 `ERR_UNKNOWN_URL_SCHEME`），要本人点「打开微信」；手机上在慧新 E 校 App 里可直接完成。`open` 最多把金额和方式预填好。
+- **银行卡支付（圈存）不做自动化**：页面绑卡后一次调用就扣款，命令行不碰。
+  2026-12-08 实测：绑定的那张建行卡提交 1 元圈存，建行返回 `ERRORCODE: YBLA3221KXZ1`、`错误码:60050 错误信息:不支持的银行卡`，余额未变。圈存能否成功取决于绑定的卡是否支持，不是所有卡都行。
+- **票据不进结果**：跳转链上的 `synjones-auth`、`ccbParam`、`SKEY` 等一旦出现在回执里，整体判 `recharge_unverified`。
+- 校园卡「智能充值」（服务端自动充值）当前账号显示「暂无设置」，未开放。
+
+状态取值：`ok`、`page_ready`、`below_threshold`、`login_required`、`login_pending`、`resume_required`、`recharge_space_missing`、`entry_unavailable`、`page_unverified`、`method_unavailable`、`method_unverified`、`amount_over_limit`、`amount_unverified`、`recharge_unverified`、`browser_error`、`browser_timeout`。
 
 ### 报修记录与填表
 

@@ -31,6 +31,9 @@ seu-cli schema notices fetch   # 子命令路径同样适用
 | 报修 | `repair prepare` | 浏览器会话 | 填在线表单，不提交 |
 | 报修 | `repair open` | 浏览器会话 | 在 Ego Lite 打开表单 |
 | 教务 | `academic timetable` / `exams` | 浏览器会话 | 研究生课表、考试 |
+| 教务 | `academic certificate-types` | 浏览器会话 | 当前研究生账号在官方页面可选的证明类型 |
+| 教务 | `academic degree-progress` / `blind-review` | 无 | 学位及毕业进度、校盲评阅书的官方入口和办理指引 |
+| 公开 | `academic lectures` | 无 | 教务处和研究生院公开讲座公告，按发布日期筛选 |
 | 教务 | `grades` | 浏览器会话 | 四张成绩表与汇总 |
 | 图书 | `library loans` | 浏览器会话 | 当前在借 |
 | 图书 | `library rooms` | 浏览器会话 | 研修间区域与占用时段 |

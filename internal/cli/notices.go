@@ -280,26 +280,43 @@ func addNoticeFetch(group *cobra.Command, commands *registry) {
 		if len(sources) == 0 {
 			return result{}, errors.New("没有匹配的通知源。")
 		}
-		from, to := filter.window(campusNow())
-		results := notice.FetchAll(cmd.Context(), notice.Options{
-			Sources: sources, Concurrency: filter.concurrency,
-		})
-		items, report, failures := filter.collect(results, from, to)
-		ok := 0
-		for _, entry := range results {
-			if entry.OK() {
-				ok++
-			}
+		return fetchNotices(cmd, &filter, sources, "live_fetch"), nil
+	})
+}
+
+func fetchNotices(cmd *cobra.Command, filter *noticeFilter, sources []notice.Source, scope string) result {
+	from, to := filter.window(campusNow())
+	results := notice.FetchAll(cmd.Context(), notice.Options{
+		Sources: sources, Concurrency: filter.concurrency,
+	})
+	items, report, failures := filter.collect(results, from, to)
+	body := object{
+		"state": fetchState(len(results)-len(failures), len(failures)), "scope": scope,
+		"window": filter.windowField(from, to), "source_count": len(sources),
+		"count": len(items), "items": items, "sources": report, "errors": failures,
+	}
+	if len(items) == 0 {
+		return result{body: body, code: 1}
+	}
+	return result{body: body}
+}
+
+func addAcademicLectures(group *cobra.Command, commands *registry) {
+	cmd := &cobra.Command{Use: "lectures", Short: "实时查询教务处和研究生院公开发布的素养讲座公告", Args: cobra.NoArgs}
+	filter := noticeFilter{
+		sources:  []string{"seugs-humanity-lectures", "jwc-lecture-notices", "jwc-research-lectures"},
+		category: "讲座", concurrency: 3,
+	}
+	cmd.Flags().IntVar(&filter.days, "days", 30, "按公告发布日期筛选最近 N 天，0 表示不限日期")
+	cmd.Flags().IntVar(&filter.limit, "limit", 20, "最多返回条数，0 表示不限条数")
+	cmd.Flags().StringVar(&filter.keyword, "keyword", "", "按标题或公告来源筛选")
+	cmd.PreRunE = func(cmd *cobra.Command, _ []string) error { return filter.validate(cmd) }
+	commands.add(group, cmd, "none", "read", func(cmd *cobra.Command, _ []string) (result, error) {
+		sources, err := filter.load()
+		if err != nil {
+			return result{}, err
 		}
-		body := object{
-			"state": fetchState(ok, len(failures)), "scope": "live_fetch",
-			"window": filter.windowField(from, to), "source_count": len(sources),
-			"count": len(items), "items": items, "sources": report, "errors": failures,
-		}
-		if len(items) == 0 {
-			return result{body: body, code: 1}, nil
-		}
-		return result{body: body}, nil
+		return fetchNotices(cmd, &filter, sources, "public_lecture_notices"), nil
 	})
 }
 

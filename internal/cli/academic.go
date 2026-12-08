@@ -141,10 +141,13 @@ func decodeAcademicTimetable(reply browserReply) (academicTimetableReply, error)
 
 func addAcademic(root *cobra.Command, commands *registry) {
 	group := &cobra.Command{
-		Use: "academic", Short: "只读查询研究生个人考试安排与课表",
+		Use: "academic", Short: "查询研究生教务信息、办事入口和公开讲座",
 		Args: cobra.NoArgs, RunE: requireCommand,
 	}
 	root.AddCommand(group)
+	addCertificateTypes(group, commands)
+	addGraduationGuides(group, commands)
+	addAcademicLectures(group, commands)
 
 	exams := &cobra.Command{
 		Use:   "exams",
