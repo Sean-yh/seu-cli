@@ -223,6 +223,46 @@ async function lookupTask() { return null; }
 	}
 }
 
+func TestSpendingIgnoresHeaderGutter(t *testing.T) {
+	reply := spendingScript(t, `
+const input = {
+  card_origin: "https://card.example", start: "2024-03-04", end: "2024-03-04", today: "2024-03-04",
+};
+const location = { origin: input.card_origin, pathname: "/campus-card-pc/billing" };
+const text = innerText => ({ innerText });
+let loaded = false;
+const performance = { timeOrigin: 1, getEntriesByType: () => loaded
+  ? [{ name: input.card_origin + "/billing", initiatorType: "fetch", responseStatus: 200 }] : [] };
+const headers = ["内容", "金额", "支付方式", "入账时间"].map(text);
+const cells = ["测试餐费", "-1.00", "校园卡", "今天 08:00:00"].map(text);
+const table = {
+  querySelectorAll(selector) {
+    if (selector === ".el-table__header-wrapper th:not(.gutter)") return headers;
+    if (selector === ".el-table__header-wrapper th") return [...headers, text("")];
+    return [{ cells }];
+  },
+};
+const nodes = {
+  ".el-table": table, ".el-pagination__total": text("共 1 条"),
+  ".el-pager .active": text("1"), ".el-pagination .btn-next": { disabled: true },
+};
+const document = { querySelector: selector => nodes[selector] ?? null, querySelectorAll: () => [] };
+const page = {
+  async click() { loaded = true; },
+  async waitForFunction() {},
+  async evaluate(fn, arg) { return fn(arg); },
+};
+async function lookupTask() { return null; }
+`)
+	if reply.state() != "ok" {
+		t.Fatal(reply)
+	}
+	var rows []transaction
+	if err := json.Unmarshal(reply["records"], &rows); err != nil || len(rows) != 1 || rows[0].Amount != "-1.00" {
+		t.Fatalf("records %s, decode error %v", reply["records"], err)
+	}
+}
+
 // 账单页读不出来时要说明卡在第几页的哪一环，而不是只有一个笼统状态。
 func TestSpendingExplainsWhyBillingIsUnavailable(t *testing.T) {
 	for _, test := range []struct {

@@ -179,6 +179,7 @@ async function readRooms(page, campus, timeout = 12000) {
     current = await page.evaluate(libraryRoute).catch(() => null);
   }
   if (await atLogin(page)) return { state: "login_required" };
+  if (current?.origin !== roomsOrigin) current = await page.evaluate(libraryRoute).catch(() => null);
   if (!current || current.origin !== roomsOrigin) {
     return { state: "origin_unverified", path: current?.path };
   }

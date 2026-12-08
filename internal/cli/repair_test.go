@@ -132,7 +132,7 @@ func repairScript(t *testing.T, plan map[string]string) repairOutcome {
 		"@@GOTO_STATE@@", plan["goto"], "@@QUEUE@@", plan["queue"], "@@CLICKS@@", plan["clicks"],
 	)
 	cmd := exec.Command(node, "--input-type=module")
-	cmd.Stdin = strings.NewReader(replacer.Replace(repairFixture) + campusBrowser + openRepair + repairProbe)
+	cmd.Stdin = strings.NewReader(replacer.Replace(repairFixture) + plan["form_fixture"] + campusBrowser + openRepair + repairProbe)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("browser script: %v\n%s", err, output)
@@ -187,6 +187,34 @@ func repairPlan(over map[string]string) map[string]string {
 const repairExistingSpace = `[{ id: 5, name: "东南大学报修", ownership: "agent" }]`
 
 var repairFormClicks = []string{`text="总务报修"`, `css=.sendType > uni-view:text-is("工单报修")`}
+
+func TestRepairPrepareFillsWithoutSubmitting(t *testing.T) {
+	outcome := repairScript(t, repairPlan(map[string]string{
+		"form_fixture": `
+input.draft = { campus: "测试校区", category: "测试类", building: "测试楼", room: "101", description: "测试描述" };
+const formValues = { ...input.draft, room: "", description: "", photo_required: true };
+const evaluateRoute = page.evaluate.bind(page);
+page.evaluate = async (fn, args) => {
+  if (args?.label === "设施地点" || args?.label === "诉求描述") return [0];
+  if (String(fn).includes(".uni-forms-item__content")) return { ...formValues };
+  return evaluateRoute(fn, args);
+};
+page.fill = async (selector, value) => {
+  if (selector === "css=input.uni-input-input >> nth=0") formValues.room = value;
+  else if (selector === "css=textarea.uni-textarea-textarea >> nth=0") formValues.description = value;
+  else throw new Error("unexpected input");
+};
+`,
+	}))
+	if outcome.Result["state"] != "prepared" || outcome.Result["submitted"] != false ||
+		!slices.Equal(outcome.Clicks, repairFormClicks) {
+		t.Fatal(outcome)
+	}
+	fields := outcome.Result["fields"].(map[string]any)
+	if fields["room"] != "101" || fields["description"] != "测试描述" {
+		t.Fatal(fields)
+	}
+}
 
 // 新建空间的初始标签是 chrome://newtab/ 而不是 about:blank，必须照样能打开表单。
 func TestRepairOpensFormFromFreshSpace(t *testing.T) {

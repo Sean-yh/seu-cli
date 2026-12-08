@@ -444,6 +444,7 @@ function makeTask(space) {
     async finish(options) {
       record("finish", { space: space.id, keep: options?.keep ?? null });
       if (scenario.finishFails) throw new Error("finish failed");
+      return { closedSpace: !scenario.protectedTabs };
     },
   };
 }
@@ -1329,6 +1330,12 @@ func TestLogoutScript(t *testing.T) {
 			input:    object{"action": "logout", "name": loginSpaceName, "force": false, "space": nil},
 			scenario: object{"spaces": []object{}},
 			state:    "no_space", events: []string{}, absent: []string{"taskSpace", "finish"},
+		},
+		{
+			name:     "finish preserves protected tabs",
+			input:    object{"action": "logout", "name": loginSpaceName, "force": false, "space": 8},
+			scenario: object{"spaces": []object{loginSpace(8, "agent")}, "protectedTabs": true},
+			state:    "logout_error", finished: []any{}, events: []string{"taskSpace", "finish"},
 		},
 		{
 			name:     "finish fails",

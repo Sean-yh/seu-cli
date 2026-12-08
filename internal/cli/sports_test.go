@@ -95,6 +95,24 @@ const resourcesReply = rows => ({ data: { findResourcesAllByAccount: rows } });
 const slotsReply = rows => ({ data: { findResourcesTimeSlotByResourcesIdAndDate: rows } });
 `
 
+func TestSportsWaitsForOIDCCallback(t *testing.T) {
+	reply := sportsScript(t, `
+replies["findAppointmentInformationAllForMobile"] = page1([appointment()]);
+location.pathname = "/yy-sys/oidc-callback";
+requests.length = 0;
+page.waitForFunction = async (ready, args) => {
+  if (ready(args)) throw new Error("OAuth callback matched business route");
+  location.pathname = "/yy-sys/pc/home";
+  if (!ready(args)) throw new Error("Business route did not match");
+};
+const outcome = await readSports(page, input);
+console.log(JSON.stringify({ state: outcome.state, request_count: requests.length }));
+`)
+	if reply["state"] != "ok" || reply["request_count"] != float64(1) {
+		t.Fatal(reply)
+	}
+}
+
 func TestSportsScriptAppointments(t *testing.T) {
 	reply := sportsScript(t, `
 replies["findAppointmentInformationAllForMobile"] = page1([appointment()], 39);

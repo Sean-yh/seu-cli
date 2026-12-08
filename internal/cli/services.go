@@ -7,12 +7,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/spf13/cobra"
 )
 
 const appName = "数智东南"
+
+var errCampusUnsupported = errors.New("实时工作台需要 macOS 上的数智东南客户端。")
 
 type integration struct {
 	name     string
@@ -59,6 +62,9 @@ type workbenchCatalog struct {
 }
 
 func campusExecutable() (string, error) {
+	if runtime.GOOS == "linux" {
+		return "", errCampusUnsupported
+	}
 	if executable, err := os.Executable(); err == nil {
 		if resolved, err := filepath.EvalSymlinks(executable); err == nil {
 			executable = resolved
@@ -78,6 +84,9 @@ func campusExecutable() (string, error) {
 func readWorkbench(ctx context.Context) (workbenchCatalog, error) {
 	var report workbenchCatalog
 	bin, err := campusExecutable()
+	if errors.Is(err, errCampusUnsupported) {
+		return report, &workbenchUnavailable{reason: "unsupported_platform", message: err.Error()}
+	}
 	if err != nil {
 		return report, &workbenchUnavailable{reason: "helper_not_found", message: err.Error()}
 	}

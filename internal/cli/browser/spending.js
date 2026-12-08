@@ -27,7 +27,7 @@ function billingView({ origin, pageNumber, previousLoad, previousRows }) {
   }
   if (active !== pageNumber || !body.length || !next) return null;
 
-  const headers = [...table.querySelectorAll(".el-table__header-wrapper th")].map(readText);
+  const headers = [...table.querySelectorAll(".el-table__header-wrapper th:not(.gutter)")].map(readText);
   const columns = ["内容", "金额", "支付方式", "入账时间"].map(label => headers.indexOf(label));
   if (columns.includes(-1) || body.some(row => row.cells.length !== headers.length)) return null;
   const rows = body.map(row => columns.map(index => readText(row.cells[index])));
@@ -55,7 +55,7 @@ function billingBlock({ origin, pageNumber, previousRows }) {
     if (Number(readText(document.querySelector(".el-pager .active"))) !== pageNumber) return "page_not_active";
     if (!body.length) return "rows_missing";
     if (!document.querySelector(".el-pagination .btn-next")) return "next_button_missing";
-    const headers = [...table.querySelectorAll(".el-table__header-wrapper th")].map(readText);
+    const headers = [...table.querySelectorAll(".el-table__header-wrapper th:not(.gutter)")].map(readText);
     const columns = ["内容", "金额", "支付方式", "入账时间"].map(label => headers.indexOf(label));
     if (columns.includes(-1)) return "columns_unrecognized";
     if (body.some(row => row.cells.length !== headers.length)) return "cell_count_mismatch";
