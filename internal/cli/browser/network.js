@@ -4,17 +4,23 @@ const networkOrigin = "https://selfservice.seu.edu.cn";
 const networkSpecs = {
   summary: {
     kind: "summary", url: networkOrigin + "/Self/", origin: networkOrigin, path: "/Self/dashboard",
+    labels: [
+      { traffic: "已用流量", balance: "账户余额", method: "计费方式：" },
+      { traffic: "Used Flow", balance: "Balance", method: "Charge type：" },
+    ],
   },
   bills: {
     kind: "table", url: networkOrigin + "/Self/bill/monthPay", origin: networkOrigin, path: "/Self/bill/monthPay",
     table: "#monthPay", columns: 8, keep: 8, field: "year", selector: "select#year",
     headers: ["账单开始时间", "账单结束时间", "套餐", "基本月租(元)", "时长/流量计费（元）", "使用时长(分钟)", "使用流量(MB)", "出账时间"],
+    englishHeaders: ["Bill Start Time", "Bill Ending Time", "Package", "Monthly Fee(RMB)", "Duration/Flow Billing(RMB)", "Usage Duration(Min)", "Usage Flow(MB)", "Create Time"],
     keys: ["bill_start", "bill_end", "plan", "base_rent", "usage_charge", "used_minutes", "used_traffic_mb", "issued_at"],
   },
   topups: {
     kind: "table", url: networkOrigin + "/Self/bill/payMent", origin: networkOrigin, path: "/Self/bill/payMent",
     table: "#payMent", columns: 5, keep: 3, field: "range", selector: "input#dtp-1",
     headers: ["交费时间", "金额", "交费类型", "受理终端", "备注"],
+    englishHeaders: ["Payment Time", "Amount", "Payment Type", "Receiving Terminal", "Remarks"],
     keys: ["paid_at", "amount", "payment_type", "terminal", "note"],
   },
 };
@@ -26,7 +32,7 @@ function summaryReady(spec) {
   }
   const labels = [...document.querySelectorAll("dl")].flatMap(dl =>
     [...dl.querySelectorAll("dd")].map(node => node.textContent.trim()));
-  return labels.includes("已用流量") && labels.includes("账户余额");
+  return spec.labels.some(({ traffic, balance }) => labels.includes(traffic) && labels.includes(balance));
 }
 
 // The unit stays verbatim; only the number in front of it is separated out.
@@ -35,7 +41,9 @@ function summaryView(spec) {
   const readText = node => node?.textContent.trim().replace(/\s+/g, " ") ?? "";
   const blocks = [...document.querySelectorAll("dl")];
   const labels = blocks.flatMap(dl => [...dl.querySelectorAll("dd")].map(readText));
-  if (!labels.includes("已用流量") || !labels.includes("账户余额")) return { ready: false };
+  const localized = spec.labels.filter(({ traffic, balance }) => labels.includes(traffic) && labels.includes(balance));
+  if (localized.length !== 1) return { ready: false };
+  const { traffic, balance, method } = localized[0];
 
   const metric = name => {
     const owners = blocks.filter(dl =>
@@ -54,7 +62,7 @@ function summaryView(spec) {
   // Only <label> elements are considered: the cell around the label repeats the
   // same text, so scanning every element would count the billing method twice.
   // Read the value from the sibling cell the label points at.
-  const methodLabels = [...document.querySelectorAll("label")].filter(node => readText(node) === "计费方式：");
+  const methodLabels = [...document.querySelectorAll("label")].filter(node => readText(node) === method);
   if (methodLabels.length !== 1) {
     return { ready: true, used_traffic: null, balance: null, billing_method: null };
   }
@@ -63,8 +71,8 @@ function summaryView(spec) {
 
   return {
     ready: true,
-    used_traffic: metric("已用流量"),
-    balance: metric("账户余额"),
+    used_traffic: metric(traffic),
+    balance: metric(balance),
     billing_method: billingMethod,
   };
 }
@@ -167,8 +175,9 @@ function shapeNetwork(data, spec) {
     };
   }
   if (spec.kind !== "table") return { state: "unknown_report" };
-  if (data.headers.length !== spec.headers.length
-    || data.headers.some((text, index) => text !== spec.headers[index])) {
+  const knownHeaders = [spec.headers, spec.englishHeaders].some(headers =>
+    data.headers.length === headers.length && headers.every((text, index) => text === data.headers[index]));
+  if (!knownHeaders) {
     return { state: "structure_mismatch", headers: data.headers };
   }
   if (!data.field) return { state: "structure_mismatch" };

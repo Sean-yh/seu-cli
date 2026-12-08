@@ -16,12 +16,19 @@ function tasksRoute() {
   return { origin: location.origin, path: location.pathname };
 }
 
-// 所选项以 .pc-tab-act 判定；只认唯一精确文本的标签。
+// 桌面和移动版分别使用各自的标签容器与选中标记。
 function tasksTabs(wanted) {
-  const tabs = [...document.querySelectorAll(".pc-tab-item")];
+  const desktop = [...document.querySelectorAll(".pc-tab-item")];
+  const mobile = [...document.querySelectorAll(".common-tab .tab")];
+  if (desktop.length && mobile.length) return { matches: [], selected: [] };
+  const selector = desktop.length ? ".pc-tab-item" : ".common-tab .tab";
+  const tabs = desktop.length ? desktop : mobile;
+  const active = desktop.length ? "pc-tab-act" : "tab-active";
   return {
+    selector,
+    active,
     matches: tabs.flatMap((tab, index) => tab.textContent.trim() === wanted ? [index] : []),
-    selected: tabs.filter(tab => tab.classList.contains("pc-tab-act"))
+    selected: tabs.filter(tab => tab.classList.contains(active))
       .map(tab => tab.textContent.trim()),
   };
 }
@@ -35,7 +42,7 @@ function tasksGate() {
 // 每张卡片只读项目名、服务来源和显示时间；.card-btn 是「查看」操作入口而不是状态，
 // 不读它；也不读申请人、正文、链接或编号。未实际验证的字段一律省略。
 // 函数体自包含（Ego page.evaluate 不传闭包）。
-function tasksView({ origin, path, wanted, baseline, listPath, params, emptyText }) {
+function tasksView({ origin, path, wanted, baseline, listPath, params, emptyText, selector = ".pc-tab-item", active = "pc-tab-act" }) {
   if (location.origin !== origin) return { state: "origin_unverified" };
   if (location.pathname !== path) return { state: "route_unverified" };
   const startedAt = baseline?.documentStarted === performance.timeOrigin ? baseline.startedAt : 0;
@@ -51,8 +58,8 @@ function tasksView({ origin, path, wanted, baseline, listPath, params, emptyText
   if (!entries.length) return null;
   const completed = entries.at(-1);
   const load = [performance.timeOrigin, entries.length, completed.startTime, completed.responseEnd];
-  const tabs = [...document.querySelectorAll(".pc-tab-item")];
-  const selected = tabs.filter(tab => tab.classList.contains("pc-tab-act"));
+  const tabs = [...document.querySelectorAll(selector)];
+  const selected = tabs.filter(tab => tab.classList.contains(active));
   if (selected.length !== 1 || selected[0].textContent.trim() !== wanted) return null;
   if ([...document.querySelectorAll('[class*="loading"]')].some(node => node.getClientRects().length)) return null;
   const emptyNode = document.querySelector(".common-empty");
@@ -152,6 +159,7 @@ async function readTasks(page, view, timeout = 12000) {
   const viewOptions = (tab, baseline) => ({
     origin: tasksOrigin, path: tasksPath, wanted: tab, baseline,
     listPath: tasksEndpoints[tab], params: { pageNum: "1" }, emptyText: tasksEmptyText,
+    selector: tabs.selector, active: tabs.active,
   });
   // 先等当前选中标签的首屏真实匹配并稳定（零条匹配请求不会通过）。
   const first = await settleTasks(page, viewOptions(currentTab, null), timeout);
@@ -160,7 +168,7 @@ async function readTasks(page, view, timeout = 12000) {
   // 再采集 documentStarted 与 performance.now()，点目标标签，等这次页面自己的请求。
   const clickGate = await page.evaluate(tasksGate).catch(() => null);
   if (!clickGate) return { state: "stale_unverified" };
-  await page.click("css=.pc-tab-item >> nth=" + tabs.matches[0], { label: "选择" + wanted });
+  await page.click("css=" + (tabs.selector ?? ".pc-tab-item") + " >> nth=" + tabs.matches[0], { label: "选择" + wanted });
   const settled = await settleTasks(page, viewOptions(wanted, clickGate), timeout);
   if (settled.state !== "ok") return settled;
   return shapeTasks(view, settled);

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -59,7 +60,7 @@ function tableDocument({ table, headers, rows, info, active, control, loading = 
 // The real dashboard puts the billing label in a cell whose parent's next
 // sibling holds the value, and nests .row inside .row, so ".row" matches the
 // label twice while the exact "计费方式：" text stays unique.
-function dashboardDocument({ blocks, method, nestedRows = false }) {
+function dashboardDocument({ blocks, method, nestedRows = false, methodLabel = "计费方式：" }) {
   const labels = [];
   const rows = [];
   if (method !== null) {
@@ -68,7 +69,7 @@ function dashboardDocument({ blocks, method, nestedRows = false }) {
       querySelector: selector => (selector === "span" ? span : null),
       querySelectorAll: selector => (selector === "span" ? [span] : []),
     };
-    const label = stub("计费方式：");
+    const label = stub(methodLabel);
     label.parentElement = { nextElementSibling: valueCell };
     labels.push(label);
     const row = {
@@ -172,6 +173,30 @@ document = tableDocument({
 		if _, present := first[key]; !present {
 			t.Fatalf("missing column %q in %v", key, first)
 		}
+	}
+}
+
+func TestNetworkEnglishTables(t *testing.T) {
+	for _, report := range []string{"bills", "topups"} {
+		t.Run(report, func(t *testing.T) {
+			const setup = `
+const headers = [...spec.englishHeaders];
+if (MIXED) headers[0] = spec.headers[0];
+document = tableDocument({
+  table: spec.table, headers,
+  rows: [Array.from({ length: spec.columns }, (_, index) => String(index))],
+  info: "显示第 1 到第 1 条记录，总共 1 条记录", active: 1, control: "test",
+});`
+			for _, scenario := range []struct {
+				mixed string
+				state string
+			}{{"false", "ok"}, {"true", "structure_mismatch"}} {
+				reply := networkTable(t, report, strings.ReplaceAll(setup, "MIXED", scenario.mixed))
+				if reply["state"] != scenario.state {
+					t.Fatal(reply)
+				}
+			}
+		})
 	}
 }
 
@@ -502,6 +527,22 @@ document = dashboardDocument({
 				t.Fatal(reply)
 			}
 		})
+	}
+}
+
+func TestNetworkEnglishSummary(t *testing.T) {
+	reply := networkScript(t, networkSummarySetup+`
+document = dashboardDocument({
+  blocks: [
+    { label: "Used Flow", value: "12.34M", unit: "M" },
+    { label: "Balance", value: "5.67￥", unit: "￥" },
+  ],
+  method: "Package", methodLabel: "Charge type：",
+});`+networkSummaryProbe)
+	if reply["state"] != "ok" || reply["billing_method"] != "Package" ||
+		!reflect.DeepEqual(reply["used_traffic"], map[string]any{"value": "12.34", "unit": "M"}) ||
+		!reflect.DeepEqual(reply["balance"], map[string]any{"value": "5.67", "unit": "￥"}) {
+		t.Fatal(reply)
 	}
 }
 

@@ -353,7 +353,11 @@ async function logoutOutcome() {
       const task = isHandedOff(space) ? await takeOverTaskSpace(space.id)
         : isUserOwned(space) ? await claimTaskSpace(space.id)
         : await taskSpace(space.id);
-      await task.finish({ keep: [] });
+      const receipt = await task.finish({ keep: [] });
+      if (receipt?.closedSpace === false) {
+        failed.push({ space: space.id, message: "任务空间含受保护的标签页，未关闭。" });
+        continue;
+      }
       finished.push(space.id);
     } catch (error) {
       failed.push({ space: space.id, message: scrub(error) });

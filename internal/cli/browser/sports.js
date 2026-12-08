@@ -349,8 +349,22 @@ function sportsAppointments(data) {
   return { state: "ok", records, total_count: value.totalCount };
 }
 
+async function querySports(page, args) {
+  let reply = await page.evaluate(sportsCall, args);
+  if (reply?.state === "route_unverified" && reply.href_path === "/yy-sys/oidc-callback") {
+    try {
+      await page.waitForFunction(({ origin, routePrefix }) => location.origin === origin
+        && location.pathname.startsWith(routePrefix), args, { timeout: 12000 });
+    } catch {
+      return reply;
+    }
+    reply = await page.evaluate(sportsCall, args);
+  }
+  return reply;
+}
+
 async function sportsResourcesCall(page) {
-  const reply = await page.evaluate(sportsCall, {
+  const reply = await querySports(page, {
     origin: sportsOrigin, routePrefix: sportsRoutePrefix, endpoint: sportsEndpoint,
     storePrefix: sportsStorePrefix, operationName: "findResourcesAllByAccount",
     query: sportsResourcesDoc,
@@ -368,7 +382,7 @@ async function sportsResourcesCall(page) {
 async function readSports(page, request) {
   if (await open(page, sportsEntry)) return { state: "login_required" };
   if (request.scope === "appointments") {
-    const reply = await page.evaluate(sportsCall, {
+    const reply = await querySports(page, {
       origin: sportsOrigin, routePrefix: sportsRoutePrefix, endpoint: sportsEndpoint,
       storePrefix: sportsStorePrefix, operationName: "findAppointmentInformationAllForMobile",
       query: sportsAppointmentDoc,
@@ -425,7 +439,7 @@ async function readSports(page, request) {
     };
   }
   const chosen = matches[0];
-  const reply = await page.evaluate(sportsCall, {
+  const reply = await querySports(page, {
     origin: sportsOrigin, routePrefix: sportsRoutePrefix, endpoint: sportsEndpoint,
     storePrefix: sportsStorePrefix, operationName: "findResourcesTimeSlotByResourcesIdAndDate",
     query: sportsSlotsDoc,

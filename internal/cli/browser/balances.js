@@ -2,14 +2,14 @@
 async function networkBalance(page) {
   await open(page, "https://selfservice.seu.edu.cn/Self/");
   await page.waitForFunction(() => [...document.querySelectorAll("dl > dd")]
-    .some(node => node.textContent.trim() === "账户余额") || !!document.querySelector('input[type="password"]'),
+    .some(node => ["账户余额", "Balance"].includes(node.textContent.trim())) || !!document.querySelector('input[type="password"]'),
     undefined, { timeout: 11000 }).catch(() => {});
   const amount = await page.evaluate(() => {
     if (location.origin !== "https://selfservice.seu.edu.cn" || location.pathname !== "/Self/dashboard") return null;
     const amounts = [...document.querySelectorAll("dl > dd")]
-      .filter(label => label.textContent.trim() === "账户余额")
+      .filter(label => ["账户余额", "Balance"].includes(label.textContent.trim()))
       .flatMap(label => label.parentElement.innerText.split("\n"))
-      .map(line => line.trim().match(/^([+-]?\d{1,7}(?:\.\d{1,4})?)\s*元$/)?.[1])
+      .map(line => line.trim().match(/^([+-]?\d{1,7}(?:\.\d{1,4})?)\s*(?:元|￥)$/)?.[1])
       .filter(Boolean);
     return amounts.length === 1 ? amounts[0] : null;
   }).catch(() => null);

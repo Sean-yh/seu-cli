@@ -45,9 +45,10 @@ const card = (fields, hidden = false) => node("", { hidden }, {
   ".card-right .card-btn": [node("查看")],
   ".applyBy": [node("某申请人")],
 });
-const makeDocument = ({ tabs = [], cards = [], empty = null, loading = false }) => ({
+const makeDocument = ({ tabs = [], mobileTabs = [], cards = [], empty = null, loading = false }) => ({
   querySelectorAll: selector => {
     if (selector === ".pc-tab-item") return tabs;
+    if (selector === ".common-tab .tab") return mobileTabs;
     if (selector === ".list-wrapper > .card") return cards;
     if (selector === '[class*="loading"]') return loading ? [node("加载中")] : [];
     return [];
@@ -61,6 +62,20 @@ const request = (url, over = {}) => ({
 const applyUrl = "https://todo.seu.edu.cn/api/v1/flow/flowTaskInfo/flowTaskInfos/my/apply/page?pageNum=1";
 const todoUrl = "https://todo.seu.edu.cn/api/v1/flow/flowTaskInfo/flowTaskInfos/my/todo/page?pageNum=1";
 `
+
+func TestPortalTasksMobileLayout(t *testing.T) {
+	reply := portalTasksScript(t, `
+const selected = node("我的申请", { classes: ["tab", "tab-active"] });
+const pending = node("我的待办", { classes: ["tab"] });
+document = makeDocument({ mobileTabs: [selected, pending], empty: node("暂无数据") });
+resources = [request(applyUrl)];
+const page = { async evaluate(fn, args) { return fn(args); } };
+console.log(JSON.stringify(await readTasks(page, "applications", 1500)));
+`)
+	if reply["state"] != "ok" || reply["count"] != float64(0) {
+		t.Fatal(reply)
+	}
+}
 
 // portalTasksScript runs the embedded script against a synthetic page and
 // decodes the JSON line the scenario prints.
