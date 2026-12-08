@@ -931,6 +931,133 @@ console.log(JSON.stringify({ reply: emitted.at(-1), writes }));
 	}
 }
 
+// 菜单地址不在属性里时：先体检平台自己的菜单函数，像纯导航才调用，然后按「任意 frame」读表格。
+func TestReimburseFollowsVerifiedPlatformMenuHandler(t *testing.T) {
+	reply := reimburseScript(t, `
+const menuDoc = frameDoc("/YBX/main2.jsp", [
+  el("li", {}, [el("a", {
+    href: "javascript:void(0)",
+    onclick: "eval('globalMenuEvent')('fpffcj_分批发放酬金查询','518','BX-填写报销单')",
+  }, [], "fpffcj_分批发放酬金查询")], ""),
+]);
+const gridDoc = frameDoc("/YBX/fpffcj/main2.jsp", [
+  jqgrid({ headers: ["发放批次", "金额"], rows: [["2026-01", "500.00"]] }),
+]);
+const nodes = installPlatform({ YBX: { src: "/YBX/main2.jsp", doc: menuDoc } });
+let called = 0;
+menuDoc.defaultView = {
+  globalMenuEvent: function (label, id, path) {
+    called++;
+    nodes.YBX._document = gridDoc;
+    return true;
+  },
+};
+input.command = "remuneration";
+lookupReply = { task, newSpace: true };
+await run();
+console.log(JSON.stringify({ reply: emitted.at(-1), writes, called }));
+`)
+	assertReimburseReadOnly(t, reply)
+	if reply["called"] != float64(1) {
+		t.Fatalf("体检通过后应恰好调用一次菜单函数：%v", reply)
+	}
+	body := object(reply["reply"].(map[string]any))
+	if body["state"] != "ok" {
+		t.Fatalf("体检通过后应读到表格：%v", body)
+	}
+	table := object(body["table"].(map[string]any))
+	if table["columns_source"] != "page_headers_unverified" {
+		t.Fatalf("未实测的页面必须按列序生成字段：%v", table)
+	}
+	columns := table["columns"].([]any)
+	if len(columns) != 2 {
+		t.Fatalf("两列都要有：%v", columns)
+	}
+	if field := object(columns[0].(map[string]any))["field"]; field != "col_0" {
+		t.Fatalf("字段名必须按列序生成：%v", columns)
+	}
+	row := object(table["rows"].([]any)[0].(map[string]any))
+	if row["col_0"] != "2026-01" || row["col_1"] != "500.00" {
+		t.Fatalf("行数据按列对齐：%v", row)
+	}
+	frame := object(body["frame"].(map[string]any))
+	if frame["path"] != "/YBX/fpffcj/main2.jsp" {
+		t.Fatalf("要报出实际读到的 frame：%v", frame)
+	}
+	menu := object(frame["menu"].(map[string]any))
+	if menu["handler"] != "globalMenuEvent" || menu["label"] != "fpffcj_分批发放酬金查询" {
+		t.Fatalf("要如实报出走了哪条菜单：%v", menu)
+	}
+}
+
+// 菜单函数看起来会发请求或改数据时：只报未核验，绝不调用。
+func TestReimburseRefusesUnverifiedPlatformMenuHandler(t *testing.T) {
+	reply := reimburseScript(t, `
+const menuDoc = frameDoc("/YBX/main2.jsp", [
+  el("li", {}, [el("a", {
+    href: "javascript:void(0)",
+    onclick: "eval('globalMenuEvent')('fpffcj_分批发放酬金查询','518','BX-填写报销单')",
+  }, [], "fpffcj_分批发放酬金查询")], ""),
+]);
+installPlatform({ YBX: { src: "/YBX/main2.jsp", doc: menuDoc } });
+let called = 0;
+menuDoc.defaultView = {
+  globalMenuEvent: function () {
+    called++;
+    $.ajax({ url: "/x" });
+    return true;
+  },
+};
+input.command = "remuneration";
+lookupReply = { task, newSpace: true };
+await run();
+console.log(JSON.stringify({ reply: emitted.at(-1), writes, called }));
+`)
+	assertReimburseReadOnly(t, reply)
+	if reply["called"] != float64(0) {
+		t.Fatalf("体检不通过时不得调用菜单函数：%v", reply)
+	}
+	body := object(reply["reply"].(map[string]any))
+	if body["state"] != "menu_handler_unverified" || body["name"] != "globalMenuEvent" {
+		t.Fatalf("要明说菜单函数未通过体检：%v", body)
+	}
+	markers, ok := body["markers"].([]any)
+	if !ok || len(markers) == 0 {
+		t.Fatalf("要列出命中的标记：%v", body)
+	}
+	found := false
+	for _, raw := range markers {
+		if raw == "ajax" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("命中的标记要如实列出：%v", markers)
+	}
+}
+
+// 菜单项指向的处理函数在 frame 里不存在时：如实报缺失，不猜别的路子。
+func TestReimburseReportsMissingPlatformMenuHandler(t *testing.T) {
+	reply := reimburseScript(t, `
+const menuDoc = frameDoc("/YBX/main2.jsp", [
+  el("li", {}, [el("a", {
+    href: "javascript:void(0)",
+    onclick: "eval('globalMenuEvent')('fpffcj_分批发放酬金查询','518','BX-填写报销单')",
+  }, [], "fpffcj_分批发放酬金查询")], ""),
+]);
+installPlatform({ YBX: { src: "/YBX/main2.jsp", doc: menuDoc } });
+input.command = "remuneration";
+lookupReply = { task, newSpace: true };
+await run();
+console.log(JSON.stringify({ reply: emitted.at(-1), writes }));
+`)
+	assertReimburseReadOnly(t, reply)
+	body := object(reply["reply"].(map[string]any))
+	if body["state"] != "menu_handler_missing" || body["name"] != "globalMenuEvent" {
+		t.Fatalf("要明说菜单函数不存在：%v", body)
+	}
+}
+
 // 酬金页需要额外选择才出数据时，如实报 unverified，不硬造。
 func TestReimburseRemunerationReportsUnverifiedPage(t *testing.T) {
 	reply := reimburseScript(t, `

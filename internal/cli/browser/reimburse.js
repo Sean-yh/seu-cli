@@ -182,6 +182,52 @@ function reimburseMenuTarget(args) {
     const candidate = parts.find(part => /\.jsp(\?|$)/i.test(part));
     if (candidate) trimmed = candidate;
   }
+  // 地址不在属性里时：看菜单项是不是走平台自己的菜单函数。只解析参数，不执行。
+  const parseHandler = raw => {
+    const text = String(raw ?? "");
+    const at = text.indexOf("globalMenuEvent");
+    if (at < 0) return null;
+    const tail = text.slice(at);
+    const open = tail.indexOf("(");
+    if (open < 0) return null;
+    const close = tail.indexOf(")", open);
+    if (close < 0) return null;
+    const group = tail.slice(open + 1, close);
+    const parsed = (group.match(/'([^']*)'|"([^"]*)"/g) ?? []).map(token => token.slice(1, -1));
+    if (parsed.length < 2) return null;
+    return { name: "globalMenuEvent", args: parsed };
+  };
+  // 体检：只允许看起来是纯导航的函数，出现可能发请求或改数据的字样就拒绝调用。
+  const inspectHandler = (document, name) => {
+    let view = null;
+    try { view = document.defaultView || document.parentWindow || null; } catch { view = null; }
+    let fn = null;
+    try { fn = view ? view[name] : null; } catch { fn = null; }
+    if (typeof fn !== "function") return { state: "menu_handler_missing", name };
+    let source = "";
+    try { source = String(fn); } catch { source = ""; }
+    const markers = ["submit", "ajax", "post", "xhr", "fetch", "form", "send", "upload", "download", "open"]
+      .filter(word => new RegExp("\\b" + word + "\\b", "i").test(source));
+    if (markers.length) return { state: "menu_handler_unverified", name, markers };
+    return { state: "ok", name, length: source.length };
+  };
+  let handler = null;
+  let handlerCheck = null;
+  {
+    let raw = "";
+    try { raw = String(found[0].getAttribute("onclick") ?? ""); } catch { raw = ""; }
+    handler = parseHandler(raw);
+    if (handler) handlerCheck = inspectHandler(doc, handler.name);
+  }
+  if (handler && trimmed !== "" && !/^javascript:/i.test(trimmed) && trimmed !== "#") {
+    // 属性里本来就有地址：按地址走，不碰处理脚本。
+    handler = null;
+    handlerCheck = null;
+  }
+  if (handler) {
+    if (handlerCheck.state !== "ok") return { ...handlerCheck, label: args.label };
+    return { state: "ok", label: args.label, handler, handler_check: handlerCheck };
+  }
   if (trimmed === "") return { state: "menu_target_unverified", label: args.label, reason: "href_empty" };
   if (/^javascript:/i.test(trimmed)) {
     return { state: "menu_target_unverified", label: args.label, reason: "href_not_a_url", href_kind: "javascript" };
@@ -224,6 +270,29 @@ function reimburseFrameNavigate(args) {
   return { state: "frame_not_loaded", frame_path: args.framePath };
 }
 
+// 体检通过后调用平台自己的菜单函数：只传解析出来的参数，不碰别的处理脚本。
+// 函数体自包含（Ego page.evaluate 不传闭包）。
+function reimburseMenuInvoke(args) {
+  let frames = [];
+  try { frames = [...document.querySelectorAll("iframe")]; } catch { return { state: "frame_not_loaded", reason: "top_unreadable" }; }
+  for (const frame of frames) {
+    let inner = null;
+    try { inner = frame.contentDocument; } catch { inner = null; }
+    if (!inner) continue;
+    let path = "";
+    try { path = inner.location ? inner.location.pathname : ""; } catch { path = ""; }
+    if (path !== args.framePath) continue;
+    let view = null;
+    try { view = inner.defaultView || inner.parentWindow || null; } catch { view = null; }
+    let fn = null;
+    try { fn = view ? view[args.name] : null; } catch { fn = null; }
+    if (typeof fn !== "function") return { state: "menu_handler_missing", name: args.name };
+    try { fn(...args.args); } catch { return { state: "menu_switch_failed", reason: "exception" }; }
+    return { state: "ok", name: args.name };
+  }
+  return { state: "frame_not_loaded", frame_path: args.framePath };
+}
+
 // 读目标 frame 里的表格：表头映射成字段名，行数据按列对齐。
 // 空表必须带页面自己的空标记，否则一律按结构变了处理。
 // 函数体自包含（Ego page.evaluate 不传闭包）。
@@ -236,8 +305,9 @@ function reimburseFrameView(args) {
   if (location.origin !== args.origin) return { state: "origin_unverified", href_origin: location.origin };
   let frames = [];
   try { frames = [...document.querySelectorAll("iframe")]; } catch { return { state: "frame_unreadable", reason: "top_unreadable" }; }
-  const dir = args.framePath.slice(0, args.framePath.lastIndexOf("/") + 1);
-  let doc = null;
+  const wanted = args.framePath;
+  const dir = wanted ? wanted.slice(0, wanted.lastIndexOf("/") + 1) : null;
+  const docs = [];
   let blocked = 0;
   let readable = 0;
   for (const frame of frames) {
@@ -246,19 +316,47 @@ function reimburseFrameView(args) {
     let inner = null;
     try { inner = frame.contentDocument; } catch { inner = null; }
     if (!inner) {
-      if (src.includes(dir)) blocked++;
+      if (dir && src.includes(dir)) blocked++;
       continue;
     }
     readable++;
     let path = "";
     try { path = inner.location ? inner.location.pathname : ""; } catch { path = ""; }
-    if (path === args.framePath) { doc = inner; break; }
+    if (wanted === null || path === wanted) docs.push({ doc: inner, path });
   }
-  if (!doc) {
+  if (!docs.length) {
     return blocked
       ? { state: "frame_unreadable", frames: frames.length, blocked }
       : { state: "frame_not_loaded", frames: frames.length, readable };
   }
+  let picked = docs[0];
+  if (wanted === null) {
+    // 菜单函数切过去之后地址未知：必须恰好一个 frame 里有 jqGrid 表头表。
+    const withGrid = docs.filter(entry => {
+      let tables = [];
+      try { tables = [...entry.doc.querySelectorAll("table")]; } catch { tables = []; }
+      return tables.some(table => String(table.className ?? "").split(/\s+/).includes("ui-jqgrid-htable"));
+    });
+    if (!withGrid.length) {
+      return {
+        state: "table_not_found",
+        frame_path: null,
+        frames: frames.length,
+        paths: docs.map(entry => entry.path).slice(0, 6),
+      };
+    }
+    if (withGrid.length > 1) {
+      return {
+        state: "structure_unverified",
+        reason: "ambiguous_grids",
+        frames: withGrid.length,
+        paths: withGrid.map(entry => entry.path).slice(0, 6),
+      };
+    }
+    picked = withGrid[0];
+  }
+  const doc = picked.doc;
+  const framePath = picked.path;
   let ready = "complete";
   try { ready = doc.readyState ?? "complete"; } catch { ready = "complete"; }
   if (ready !== "complete") return { state: "loading", ready };
@@ -328,7 +426,7 @@ function reimburseFrameView(args) {
   if (!htables.length) {
     return {
       state: "table_not_found",
-      frame_path: args.framePath,
+      frame_path: framePath,
       table_count: tables.length,
       jqgrid_table_count: gridTables.length,
     };
@@ -346,7 +444,7 @@ function reimburseFrameView(args) {
     if (!candidates.length) {
       return {
         state: "columns_unverified",
-        frame_path: args.framePath,
+        frame_path: framePath,
         expected_columns: expected,
         found_headers: headerSets.map(set => set.labels).slice(0, 5),
       };
@@ -358,7 +456,7 @@ function reimburseFrameView(args) {
   const chosen = candidates[0];
   const headerCount = chosen.labels.length;
   if (!headerCount) {
-    return { state: "structure_unverified", reason: "jqgrid_header_row_missing", frame_path: args.framePath };
+    return { state: "structure_unverified", reason: "jqgrid_header_row_missing", frame_path: framePath };
   }
 
   // 数据表必须和表头表同属一个 jqGrid 视图：逐层向上找只含一张数据表的祖先。
@@ -374,7 +472,7 @@ function reimburseFrameView(args) {
     return { state: "structure_unverified", ...scopeError };
   }
   if (!bodyTable) {
-    return { state: "structure_unverified", reason: "jqgrid_body_table_missing", frame_path: args.framePath };
+    return { state: "structure_unverified", reason: "jqgrid_body_table_missing", frame_path: framePath };
   }
   const frozenTables = tablesWithin(scope, "ui-jqgrid-ftable");
 
@@ -402,7 +500,7 @@ function reimburseFrameView(args) {
     return {
       state: "structure_unverified",
       reason: "frozen_columns_unverified",
-      frame_path: args.framePath,
+      frame_path: framePath,
       header_columns: headerCount,
       body_rows: mainRows.length,
       body_non_empty_cells: mainNonEmpty,
@@ -455,7 +553,7 @@ function reimburseFrameView(args) {
     if (missing.length) {
       return {
         state: "columns_unverified",
-        frame_path: args.framePath,
+        frame_path: framePath,
         expected_columns: expected,
         missing_columns: missing,
         found_headers: headerSets.map(set => set.labels).slice(0, 5),
@@ -466,7 +564,7 @@ function reimburseFrameView(args) {
     return {
       state: "structure_unverified",
       reason: "no_visible_columns",
-      frame_path: args.framePath,
+      frame_path: framePath,
       header_columns: headerCount,
     };
   }
@@ -510,7 +608,7 @@ function reimburseFrameView(args) {
         return {
           state: "structure_unverified",
           reason: "empty_without_marker",
-          frame_path: args.framePath,
+          frame_path: framePath,
           header_columns: headerCount,
         };
       }
@@ -553,7 +651,7 @@ function reimburseFrameView(args) {
 
   return {
     state: "ok",
-    frame_path: args.framePath,
+    frame_path: framePath,
     frame_query_keys: frameQueryKeys,
     table: {
       state: "ok",
@@ -676,6 +774,19 @@ async function reimburseFollow(page, view) {
   }
   if (!found) return { state: "menu_item_not_found", label: view.menu_label, reason: "evaluate_failed" };
   if (found.state !== "ok") return found;
+  if (found.handler) {
+    const invoked = await page.evaluate(reimburseMenuInvoke, {
+      origin: reimburseOrigin, framePath: view.frame_path, name: found.handler.name, args: found.handler.args,
+    }).catch(() => null);
+    if (!invoked || invoked.state !== "ok") {
+      return invoked ?? { state: "menu_switch_failed", reason: "evaluate_failed" };
+    }
+    const read = await reimburseRead(page, null, view);
+    if (read.state === "ok") {
+      return { ...read, menu: { label: view.menu_label, handler: found.handler.name, path: read.frame_path } };
+    }
+    return read;
+  }
   const moved = await page.evaluate(reimburseFrameNavigate, {
     origin: reimburseOrigin, framePath: view.frame_path, url: found.url, path: found.path,
   }).catch(() => null);
