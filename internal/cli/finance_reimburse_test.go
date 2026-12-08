@@ -360,6 +360,28 @@ const installPlatform = (frames, menu) => {
 };
 `
 
+// 线上脚本等满 20 秒才认定「数据不会再来了」。合成页面不会迟到，测试里把这个时限压短，
+// 十几个失败场景就不必各等 20 秒；时限本身的取值由 TestReimburseWaitBudget 钉住。
+const (
+	reimburseWaitLine     = "const reimburseWaitMs = 20000;"
+	reimburseTestWaitLine = "const reimburseWaitMs = 1500;"
+)
+
+func reimburseScriptForTests(t *testing.T) string {
+	t.Helper()
+	if strings.Count(readReimburse, reimburseWaitLine) != 1 {
+		t.Fatalf("reimburse.js must declare its wait budget exactly once as %q", reimburseWaitLine)
+	}
+	return strings.Replace(readReimburse, reimburseWaitLine, reimburseTestWaitLine, 1)
+}
+
+// 判空前要等够久：数据晚到几秒是这个平台的常态，时限不能被悄悄调小。
+func TestReimburseWaitBudget(t *testing.T) {
+	if strings.Count(readReimburse, reimburseWaitLine) != 1 {
+		t.Fatalf("reimburse.js must wait 20 seconds before concluding nothing will load")
+	}
+}
+
 func reimburseScript(t *testing.T, scenario string) object {
 	t.Helper()
 	node, err := exec.LookPath("node")
@@ -367,7 +389,7 @@ func reimburseScript(t *testing.T, scenario string) object {
 		t.Skip("node is needed to run the embedded browser script")
 	}
 	cmd := exec.Command(node, "--input-type=module")
-	cmd.Stdin = strings.NewReader(reimburseFixture + readReimburse + "\n" + scenario)
+	cmd.Stdin = strings.NewReader(reimburseFixture + reimburseScriptForTests(t) + "\n" + scenario)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("browser script: %v\n%s", err, output)
