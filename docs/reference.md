@@ -322,3 +322,4 @@ npm run pack:release
 ## 参考项目
 
 - [YunfanGoForIt/seu-cli](https://github.com/YunfanGoForIt/seu-cli) — 面向东南大学校园服务（课表、成绩、考试）的 Agent-Friendly CLI，采用复用已登录 eHall 会话的 Cookie `fetch` 与浏览器 `bridge` 双后端方案。
+- [SEU Wiki](https://seu.wiki)（[IF-Link-Tech-Team/seu-wiki-v2](https://github.com/IF-Link-Tech-Team/seu-wiki-v2)）— 东南大学校园信息聚合站与东大生存手册，由 IF.Link 社区维护，提供信源采集、AI 摘要、经验社区以及 RSS / 公开 API / MCP / `llms.txt` 开放接口。
