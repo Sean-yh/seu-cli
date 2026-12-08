@@ -68,6 +68,8 @@ seu-cli spending --days 7
 
 实时工作台读取使用包内的 `seu-campus`，需要数智东南客户端和 macOS 辅助功能权限。在客户端打开「工作台 → 全部应用」并清空搜索框后，运行 `seu-cli list --live`。
 
+不带 `--live` 的 `seu-cli list` 读的是**已接入 CLI 的服务登记**（`scope: registered_services`），不等于工作台当前可见的应用；带 `--live` 读的才是工作台（`scope: visible_workbench`）。读不到工作台时返回 `catalog_unavailable`，并给出 `scope`、`reason`、`requires`、`fallback`（`seu-cli services`）与 `retryable`，不要把它当成「一个服务都没有」。`reason` 取值：`helper_not_found`（没装或找不到 `seu-campus`）、`workbench_unavailable`（客户端没开或没有辅助功能权限）、`helper_timeout`、`helper_failed`、`invalid_helper_output`、`interrupted`。
+
 ## 校园服务
 
 | 场景 | 命令 | 返回内容 |
@@ -397,7 +399,7 @@ seu-cli schema notices fetch
 ```
 
 - `schema` 提供参数、登录要求和操作影响。用具体命令路径可查看完整参数。
-- `list` 是 `services` 的别名。实时结果中的 `cli_available` 表示已有可调用的命令，`catalogued` 表示已读取工作台入口。
+- `list` 是 `services` 的别名。实时结果中的 `cli_available` 表示已有可调用的命令，`catalogued` 表示已读取工作台入口。静态结果带 `note` 说明它只是服务登记；`catalog_unavailable` 带 `scope` / `reason` / `requires` / `fallback` / `retryable`，可据此降级到静态目录。
 - `catalog` 是包内的服务盘点，支持 `academic`、`library`、`administration`、`identity` 四个领域。记录中的 `cli_read` 表示已有只读命令，`form_seen` 表示已查看表单，`entry_seen` 表示已确认入口。查询范围和办理条件见 `read`、`prepare` 和 `confirmation`。
 
 业务命令向标准输出写入一个 JSON 对象。退出码 `0` 表示成功，`1` 表示业务操作失败或尚未完成，`2` 表示参数用法错误。参数错误的诊断写入标准错误。调用方可结合结果的 `state` 判断是否需要补充登录或处理其他业务状态。

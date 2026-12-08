@@ -18,7 +18,7 @@ seu-cli schema notices fetch   # 子命令路径同样适用
 | 自检 | `doctor` | 无 | 依赖、工作台、校园会话 |
 | 自检 | `session` | 无 | 只读检查会话，不新建、不接管 |
 | 自检 | `schema [command ...]` | 无 | 参数与影响 |
-| 自检 | `services [name]` / `list` | 无（`--live` 需桌面会话） | 已接入服务；`--live` 读实时工作台 |
+| 自检 | `services [name]` / `list` | 无（`--live` 需桌面会话） | 已接入服务；`--live` 读实时工作台。静态目录只是服务登记，不等于工作台可见应用；`catalog_unavailable` 时按 `fallback` 降级到静态目录 |
 | 自检 | `catalog [keyword]` | 无 | 服务盘点、验证范围、办理条件 |
 | 登录 | `login` | 无 | 打开登录页由用户完成；`--auto` 用钥匙串 |
 | 登录 | `logout` | 无 | 收掉登录空间；用户空间需 `--force` |
