@@ -447,5 +447,31 @@
       "seu-cli grades"
     ],
     "source": "https://ehall.seu.edu.cn/gsapp/sys/wdcjappseu/*default/index.do"
+  },
+  {
+    "area": "administration",
+    "name": "教室查借",
+    "entry": "信息门户 → 应用中心 → 教室查借（its.seu.edu.cn/its/crb）",
+    "evidence": "cli_read",
+    "read": "各校区楼栋树，以及指定日期的教室占用情况可读：教室、楼层、上课/考试座位数、占用起止时间与占用类型。占用事由、流程号、借用人和电话不输出。不提供时段筛选（服务端拒绝起止时间组合）。",
+    "confirmation": "教室借用申请与审批由本人在系统完成，CLI 不提交、不审批。",
+    "prepare": "",
+    "commands": [
+      "seu-cli classrooms"
+    ],
+    "source": "https://its.seu.edu.cn/its/crb/front/"
+  },
+  {
+    "area": "administration",
+    "name": "体育场馆预约",
+    "entry": "信息门户 → 应用中心 → 体育场馆预约（dndxyyg.seu.edu.cn）",
+    "evidence": "cli_read",
+    "read": "本人的场馆预约记录、可预约场馆列表与场馆时段定义可读。预约人、手机号、邮箱、部门、流水号、事由一律不输出；时段是否随日期变化未实测。",
+    "confirmation": "预约、取消预约与签到由本人在系统完成，CLI 不预约、不取消。",
+    "prepare": "",
+    "commands": [
+      "seu-cli sports"
+    ],
+    "source": "https://dndxyyg.seu.edu.cn/yy-sys/pc/home"
   }
 ]
