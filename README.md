@@ -4,7 +4,7 @@
 
 # seu-cli
 
-**东南大学校园服务命令行工具（macOS）· 为师生与 AI Agent 打造的只读优先 JSON 接口**
+**东南大学校园服务命令行工具（macOS、Linux）· 为师生与 AI Agent 打造的只读优先 JSON 接口**
 
 <p>
   <a href="https://www.npmjs.com/package/@anbc_17/seu-cli"><img src="https://img.shields.io/npm/v/@anbc_17/seu-cli?color=136847&label=npm" alt="npm version" /></a>
@@ -30,6 +30,8 @@
 
 ## 安装与快速开始
 
+### macOS npm 包
+
 需要 **macOS（Apple Silicon / Intel）** 与 **Node.js 18+**，安装后提供 `seu-cli` 与 `seu-campus` 两条命令。
 
 ```bash
@@ -49,6 +51,19 @@ seu-cli notices digest --category 讲座        # 聚合全校公开讲座通知
 网页类业务基于 [Ego Lite](https://lite.ego.app/download) 的 `ego-browser` 复用统一认证会话；需要登录时执行 `seu-cli login`（支持 macOS 钥匙串 `--auto` 自动登录），或按返回的 `space` 编号登录后加 `--space <id> --resume` 继续。
 
 ---
+
+### Linux 单文件
+
+从源码构建需要 Go 1.23 或更新版本、Node.js 18+ 和 `sha256sum`。在仓库根目录运行以下命令。x86_64 主机使用 `amd64`，aarch64 主机将安装命令中的 `amd64` 换成 `arm64`。
+
+```bash
+sh scripts/build-linux.sh
+(cd dist && sha256sum --check SHA256SUMS)
+install -Dm755 dist/seu-cli-linux-amd64 "$HOME/.local/bin/seu-cli"
+"$HOME/.local/bin/seu-cli" doctor
+```
+
+Linux 上的 `schema`、静态 `list`、`catalog`、`doctor` 和 `repair draft` 均可在无桌面环境运行，无需 Node.js、Swift 或浏览器。`list --live` 需要 macOS 工作台。校园网用量、账单和充值记录等网页查询继续使用 `ego-browser`。
 
 ## 核心能力板块
 

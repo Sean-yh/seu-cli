@@ -18,6 +18,7 @@ func addDoctor(root *cobra.Command, commands *registry) {
 		Long: `检查 ego-browser、数智东南工作台和校园统一认证会话。
 ego_browser 的 discoverable 表示找到了可执行文件。
 seu_campus 的 workbench_readable 表示读到了当前工作台分类。
+在 Linux 上，seu_campus 的 unsupported_platform 表示实时工作台需要 macOS。
 campus_session 只读报告校园统一认证会话：ok 表示可用，login_required 表示停在登录页，
 no_space 表示没有可复用的任务空间；它不新建空间、不接管空间、不登录，也不影响退出码。
 退出码 0 表示诊断已完成，包括已确定依赖缺失的情况。退出码 1 表示诊断未完成。`,
@@ -36,6 +37,8 @@ func doctor(ctx context.Context, findBrowser, findCampus func() (string, error),
 	campus, complete := "not_found", true
 	if bin, err := findCampus(); err == nil {
 		campus, complete = diagnoseCampus(ctx, bin)
+	} else if errors.Is(err, errCampusUnsupported) {
+		campus = "unsupported_platform"
 	}
 	state, code := "ok", 0
 	if !complete {
