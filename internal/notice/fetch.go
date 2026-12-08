@@ -24,7 +24,9 @@ const (
 	StateNetworkError = "network_error"
 	StateTimeout      = "timeout"
 	StateParseEmpty   = "parse_empty"
-	StateBadSource    = "bad_source"
+	// StateCampusOnly 表示站点只对校内地址开放：不是页面结构变了，也不是没有通知。
+	StateCampusOnly = "campus_only"
+	StateBadSource  = "bad_source"
 )
 
 const (
@@ -145,11 +147,20 @@ func fetchSource(ctx context.Context, client *http.Client, agent string, source 
 			}
 			continue
 		}
+		decoded := decode(body, contentType, source.Encoding)
+		if campusOnly(decoded) {
+			if failure == nil {
+				failed := result
+				failed.State, failed.Message = StateCampusOnly, "该栏目仅允许校内地址访问：连上校园网或 VPN 后重试。"
+				failure = &failed
+			}
+			continue
+		}
 		var stats Stats
 		if source.Format == "json" {
-			stats, err = extractJSON(page, decode(body, contentType, source.Encoding), source)
+			stats, err = extractJSON(page, decoded, source)
 		} else {
-			stats, err = ExtractDetailed(page, decode(body, contentType, source.Encoding), source)
+			stats, err = ExtractDetailed(page, decoded, source)
 		}
 		found, dropped := stats.Items, stats.Undated
 		undated += dropped
@@ -205,6 +216,40 @@ func fetchSource(ctx context.Context, client *http.Client, agent string, source 
 	result.Count = len(items)
 	result.Items = items
 	return result
+}
+
+// 站群系统对校外地址返回一张很短的提示页（HTTP 200，没有任何条目）。
+// 只认短页面：正常列表页里某条通知的标题碰巧带这句话时不能误判。
+var campusOnlyMarks = []string{"并非校内地址", "仅允许校内地址访问"}
+
+const campusOnlyMaxBytes = 16 << 10
+
+func campusOnly(page []byte) bool {
+	if len(page) > campusOnlyMaxBytes {
+		return false
+	}
+	text := string(page)
+	for _, mark := range campusOnlyMarks {
+		if strings.Contains(text, mark) {
+			return true
+		}
+	}
+	return false
+}
+
+var pageTitle = regexp.MustCompile(`(?is)<title[^>]*>\s*(.*?)\s*</title>`)
+
+// errorPageTitle 取出错误页的标题（例如「升级维护中」），让 HTTP 状态码之外多一点线索。
+func errorPageTitle(body []byte, contentType string) string {
+	match := pageTitle.FindSubmatch(decode(body, contentType, ""))
+	if match == nil {
+		return ""
+	}
+	title := strings.Join(strings.Fields(string(match[1])), " ")
+	if runes := []rune(title); len(runes) > 40 {
+		title = string(runes[:40])
+	}
+	return title
 }
 
 func urlDateOf(raw string) string {
@@ -272,6 +317,10 @@ func request(ctx context.Context, client *http.Client, agent, page string, sourc
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode > 299 {
+		head, _ := io.ReadAll(io.LimitReader(response.Body, 8<<10))
+		if title := errorPageTitle(head, response.Header.Get("Content-Type")); title != "" {
+			return nil, "", fmt.Errorf("HTTP %d（%s）", response.StatusCode, title)
+		}
 		return nil, "", fmt.Errorf("HTTP %d", response.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxBodyBytes))
