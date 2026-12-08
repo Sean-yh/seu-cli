@@ -91,9 +91,10 @@ seu-cli notices digest --category 讲座        # 聚合全校公开讲座通知
 
 ---
 
-## 更多文档
+## 更多文档与参考
 
 - [完整命令参数、状态码与本地构建手册](docs/reference.md) — 所有命令详细字段、边界说明、任务空间状态机与构建方式
 - [Agent Skill 规范包](skill/seu-cli/SKILL.md) — 面向 AI Agent 的命令速查、状态码处理与隐私守则
 - [校园业务系统探索记录](docs/exploration/README.md) — 工作台覆盖清单与已核验系统入口
 - [GitHub Releases](https://github.com/xiaoan17/seu-cli/releases) · [npm `@anbc_17/seu-cli`](https://www.npmjs.com/package/@anbc_17/seu-cli)
+- **相关参考**：[YunfanGoForIt/seu-cli](https://github.com/YunfanGoForIt/seu-cli) — 面向东南大学 eHall 服务（课表、成绩、考试）的 Agent-Friendly CLI，提供 Cookie `fetch` 与浏览器 `bridge` 双后端思路

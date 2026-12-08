@@ -316,3 +316,9 @@ npm run pack:release
 ```
 
 产物写入 `dist/anbc_17-seu-cli-<版本>.tgz`，同时包含 Apple Silicon（`arm64`）与 Intel（`x64`）双架构二进制。提交样例时请使用虚构数据，个人诊断文件请放在 Git 忽略的 `exports/` 或 `local/` 内。
+
+---
+
+## 参考项目
+
+- [YunfanGoForIt/seu-cli](https://github.com/YunfanGoForIt/seu-cli) — 面向东南大学校园服务（课表、成绩、考试）的 Agent-Friendly CLI，采用复用已登录 eHall 会话的 Cookie `fetch` 与浏览器 `bridge` 双后端方案。
