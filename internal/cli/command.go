@@ -118,6 +118,11 @@ func newRoot() *cobra.Command {
 	addRepair(root, &commands)
 	addCampusInfo(root, &commands)
 	addFinance(root, &commands)
+	addGrades(root, &commands)
+	addClassrooms(root, &commands)
+	addSports(root, &commands)
+	addActivities(root, &commands)
+	addEvaluation(root, &commands)
 	addNotices(root, &commands)
 	return root
 }
