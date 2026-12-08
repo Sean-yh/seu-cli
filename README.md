@@ -1,8 +1,6 @@
 <div align="center">
 
-<a href="https://xiaoan17.github.io/seu-cli/">
-  <img src="docs/assets/og-main.png" alt="seu-cli — 东南大学校园服务命令行工具" width="100%" />
-</a>
+<img src="docs/assets/og-main.png" alt="seu-cli — 东南大学校园服务命令行工具" width="100%" />
 
 # seu-cli
 
@@ -11,18 +9,18 @@
 <p>
   <a href="https://www.npmjs.com/package/@anbc_17/seu-cli"><img src="https://img.shields.io/npm/v/@anbc_17/seu-cli?color=136847&label=npm" alt="npm version" /></a>
   <a href="https://github.com/xiaoan17/seu-cli/releases/latest"><img src="https://img.shields.io/github/v/release/xiaoan17/seu-cli?color=0E4A33&label=release" alt="GitHub Release" /></a>
-  <a href="https://github.com/xiaoan17/seu-cli/actions/workflows/ci.yml"><img src="https://github.com/xiaoan17/seu-cli/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/xiaoan17/seu-cli/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/xiaoan17/seu-cli/ci.yml?branch=main&label=CI" alt="CI" /></a>
   <img src="https://img.shields.io/badge/platform-macOS%20arm64%20%7C%20x64-11211B" alt="macOS arm64 and x64" />
   <img src="https://img.shields.io/badge/node-%3E%3D18-1D8A5E" alt="Node.js 18+" />
   <img src="https://img.shields.io/badge/safety-Read--Only%20First-D4A143" alt="Read-Only First" />
 </p>
 
 <p>
-  <a href="https://xiaoan17.github.io/seu-cli/">项目首页</a> ·
   <a href="#安装">快速安装</a> ·
   <a href="#校园服务">20 项校园服务</a> ·
   <a href="#给-agent-的安装与使用-prompt">Agent 一键接入</a> ·
   <a href="skill/seu-cli/SKILL.md">Agent Skill</a> ·
+  <a href="https://www.npmjs.com/package/@anbc_17/seu-cli">npm 包</a> ·
   <a href="https://github.com/xiaoan17/seu-cli/releases">版本发布</a>
 </p>
 
@@ -40,18 +38,6 @@
 | **AI Agent 原生** | 内置 `seu-cli schema` 自描述契约、`seu-cli doctor` 环境自检与开箱即用的 [`skill/seu-cli`](skill/seu-cli/SKILL.md) |
 | **只读优先边界** | 查询命令绝不提交表单；充值（`recharge open`）与报修（`repair prepare`）仅预填，最终确认与扣款一律交回本人 |
 | **隐私与核验守卫** | 自动剥离借用人、手机号、认证票据等敏感字段；页面结构异常或停在 VPN 网关时返回可定位诊断码，绝不把报错当「无数据」 |
-
-<details>
-<summary>查看能力矩阵与 AI Agent 协作宣传图（含 OpenGraph / 分享素材）</summary>
-
-<p align="center">
-  <img src="docs/assets/og-features.png" alt="seu-cli 校园服务能力矩阵" width="100%" />
-</p>
-<p align="center">
-  <img src="docs/assets/og-agent.png" alt="seu-cli AI Agent 安全协作流" width="100%" />
-</p>
-
-</details>
 
 ## 安装
 
