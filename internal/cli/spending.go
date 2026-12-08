@@ -101,6 +101,11 @@ func addSpending(root *cobra.Command, commands *registry) {
 		finishLookup(cmd.Context(), reply)
 		report["state"], report["source"], report["unit"] = "ok", "校园卡账单", "元"
 		report["period"] = object{"start": start, "end": end, "timezone": campusTimezone}
+		// 页面没有按入账时间倒序给出流水时，脚本会多读几页并自行排序；如实标出来。
+		if string(reply["reordered"]) == "true" {
+			report["reordered"] = true
+			report["note"] = "账单页没有按入账时间倒序排列：已读到整页都早于起始日期为止，并按时间重新排序。"
+		}
 		if raw, present := reply["space"]; present {
 			report["space"] = raw
 		}

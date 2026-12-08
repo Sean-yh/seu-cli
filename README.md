@@ -95,6 +95,8 @@ seu-cli spending --days 7
 
 消费统计按上海时间计算自然日，默认包含当天及之前六天。指定起止日期时，`--from` 和 `--to` 须一起传入，统计包含起止两天。指定区间与 `--days` 择一使用。餐饮支出按商户名称识别。
 
+账单页读不出来时，`billing_unavailable` 会带上 `page`（第几页）和 `reason`：`path_not_billing`、`table_missing`、`still_loading`、`pagination_total_unparsed`、`page_not_active`、`rows_missing`、`next_button_missing`、`columns_unrecognized`、`cell_count_mismatch`、`page_not_advanced`、`response_not_observed`（页面看着正常，但没观察到这一页的数据请求）、`origin_not_card`、`page_unreadable`。流水没有按入账时间倒序排列时不再整体失败：会读到整页都早于起始日期为止，按时间重新排序，并在结果里标 `reordered: true`。
+
 ```bash
 seu-cli spending --from 2026-01-01 --to 2026-01-31
 seu-cli library rooms --campus 九龙湖校区 --area 三楼中厅西侧 --date 2026-12-04
@@ -238,6 +240,8 @@ seu-cli classrooms --campus 四牌楼校区 --building 教一 --seats 100
 - 无 `--campus`：`scope: campus_tree`，返回 `campuses[{name, code, buildings[{name, code}]}]`。
 - 有 `--campus`：`scope: classroom_occupancy`，返回每个教室的 `classroom_code` / `classroom_name` / `floor` / `seats` / `exam_seats` / `classroom_type` / `usage_status` / `outlets` / `allow_class_booking` / `allow_self_study` / `occupied` / `occupancy[{start, end, type, type_code}]`。
 - `--date` 默认今天（Asia/Shanghai）；`--building`、`--seats` 需要先给 `--campus`。
+- `--campus`、`--building` 接受全称、编码或简称（`--campus 九龙湖`）。全称或编码精确命中优先；都没有才按「名称包含查询值」匹配。结果里 `campus` / `building` 是解析出的全称，`campus_query` / `building_query` 是原查询值。
+- 简称命中多项报 `campus_ambiguous` / `building_ambiguous` 并在 `candidates` 里列出命中项；一项都没有报 `campus_not_found` / `building_not_found` 并在 `available` 里列出可选的 `name` + `code`。
 
 **边界与未实测**：
 - 只输出占用日期、起止时间与占用类型；**占用事由、流程号、借用人、电话一律不输出**。
@@ -258,6 +262,7 @@ seu-cli sports --limit 20 --offset 20
 
 - 默认：`scope: my_appointments`，返回 `appointments[{id, resource, resource_type, appointment_date, appointment_date_text, start, end, state, appointment_state, audit_status, appointment_category, need_sign_in, theme, person_times, sign_in_time}]` 与 `total_count`。
 - `--resources`：`scope: resources`，返回 `resources[{id, name, type, capacity, department, campus, building, floor, available_number, state, reservable_status}]`。
+- `--resource` 比对前会把两边的名称都裁掉首尾空白、把连续空白折成一个空格（服务端的名称有的带前导空格）；`resource` 仍是服务端原名，`resource_query` 是查询值。找不到时 `resource_not_found` 会在 `available` 里列出可选名称（最多 50 个，总数见 `available_count`）。
 - `--resource`（名称或 id）加 `--date`：`scope: resource_slots`，返回 `slots[{start, end, can_appointment_number, can_appointment_number_desc, can_appointment_number_desc_en}]`。
 
 **边界与未实测**：
@@ -392,6 +397,7 @@ seu-cli schema notices fetch
 
 - `schema` 提供参数、登录要求和操作影响。用具体命令路径可查看完整参数。
 - `list` 是 `services` 的别名。实时结果中的 `cli_available` 表示已有可调用的命令，`catalogued` 表示已读取工作台入口。
+- `services` 不带 `--live` 时读的是**已接入 seu-cli 的服务登记**（`scope: registered_services`），不等于数智东南工作台当前可见的应用；后者要 `--live`（`scope: visible_workbench`），依赖已打开并登录的数智东南客户端和 macOS「辅助功能」权限。`--live` 读不到时返回 `catalog_unavailable`，带 `scope`、`requires`、`fallback`（可退回的命令）、`retryable` 和 `reason`：`helper_missing`（没装 seu-campus，重试无用）、`client_error`（客户端没开、没登录或没权限）、`timeout`、`unreadable`、`helper_failed`。
 - `catalog` 是包内的服务盘点，支持 `academic`、`library`、`administration`、`identity` 四个领域。记录中的 `cli_read` 表示已有只读命令，`form_seen` 表示已查看表单，`entry_seen` 表示已确认入口。查询范围和办理条件见 `read`、`prepare` 和 `confirmation`。
 
 业务命令向标准输出写入一个 JSON 对象。退出码 `0` 表示成功，`1` 表示业务操作失败或尚未完成，`2` 表示参数用法错误。参数错误的诊断写入标准错误。调用方可结合结果的 `state` 判断是否需要补充登录或处理其他业务状态。

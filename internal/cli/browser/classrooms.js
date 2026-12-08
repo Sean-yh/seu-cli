@@ -101,12 +101,20 @@ function classroomsTree(data) {
   return { state: "ok", campuses };
 }
 
-// 按名称或编码精确挑一项；零个与多个都要报出来，绝不猜。
+const classroomsChoiceLimit = 50;
+const classroomsKey = text => String(text).trim().replace(/\s+/g, " ");
+const classroomsChoices = items => items.slice(0, classroomsChoiceLimit).map(item => ({ name: item.name, code: item.code }));
+
+// 挑一项：全称或编码精确命中优先（原有行为不变）；都没有才认简称，
+// 也就是名称里包含查询值（「九龙湖」→「九龙湖校区」）。零个与多个都要报出来并列出可选项，绝不猜。
 function classroomsPick(items, wanted) {
-  const matches = items.filter(item => item.name === wanted || item.code === wanted);
+  const want = classroomsKey(wanted);
+  let matches = items.filter(item => item.name === wanted || item.code === wanted);
+  if (matches.length === 0) matches = items.filter(item => classroomsKey(item.name) === want);
+  if (matches.length === 0 && want) matches = items.filter(item => classroomsKey(item.name).includes(want));
   if (matches.length === 1) return { state: "ok", item: matches[0] };
-  if (matches.length === 0) return { state: "not_found", matches: 0 };
-  return { state: "ambiguous", matches: matches.length };
+  if (matches.length === 0) return { state: "not_found", matches: 0, available: classroomsChoices(items) };
+  return { state: "ambiguous", matches: matches.length, candidates: classroomsChoices(matches) };
 }
 
 // 可选字段：缺失或 null 就省略；出现了但类型不对就算结构变化。
@@ -215,19 +223,27 @@ async function readClassrooms(page, request) {
     };
   }
   const campus = classroomsPick(parsed.campuses, request.campus);
-  if (campus.state === "not_found") return { state: "campus_not_found", wanted: request.campus };
+  if (campus.state === "not_found") {
+    return { state: "campus_not_found", wanted: request.campus, available: campus.available };
+  }
   if (campus.state === "ambiguous") {
-    return { state: "campus_ambiguous", wanted: request.campus, matches: campus.matches };
+    return {
+      state: "campus_ambiguous", wanted: request.campus, matches: campus.matches, candidates: campus.candidates,
+    };
   }
   let building = null;
   if (request.building) {
     const picked = classroomsPick(campus.item.buildings, request.building);
     if (picked.state === "not_found") {
-      return { state: "building_not_found", wanted: request.building, campus: campus.item.name };
+      return {
+        state: "building_not_found", wanted: request.building, campus: campus.item.name,
+        available: picked.available,
+      };
     }
     if (picked.state === "ambiguous") {
       return {
         state: "building_ambiguous", wanted: request.building, campus: campus.item.name, matches: picked.matches,
+        candidates: picked.candidates,
       };
     }
     building = picked.item;
@@ -244,13 +260,15 @@ async function readClassrooms(page, request) {
   if (rows.state !== "ok") return rows;
   const report = {
     state: "ok", scope: "classroom_occupancy", service: classroomsService,
-    campus: campus.item.name, campus_code: campus.item.code,
+    campus: campus.item.name, campus_code: campus.item.code, campus_query: request.campus,
     date: request.date,
     count: rows.rows.length, empty: rows.rows.length === 0,
     null_occupancy_rows: rows.nullOccupancy,
     classrooms: rows.rows, notes: classroomsNotes,
   };
-  if (building) { report.building = building.name; report.building_code = building.code; }
+  if (building) {
+    report.building = building.name; report.building_code = building.code; report.building_query = request.building;
+  }
   if (typeof request.seats === "number") report.seats = request.seats;
   return report;
 }

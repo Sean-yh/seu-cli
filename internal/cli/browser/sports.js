@@ -400,8 +400,17 @@ async function readSports(page, request) {
       resources: resources.resources.map(item => item.entry), notes: sportsNotes,
     };
   }
-  const matches = resources.resources.filter(item => item.entry.name === request.resource || item.id === request.resource);
-  if (matches.length === 0) return { state: "resource_not_found", wanted: request.resource };
+  // 服务端的资源名会带首尾空格（实测有「 九龙湖游泳馆」），而查询值进来前已经裁过：
+  // 两边都规范化（裁两端、连续空白折成一个空格）后再比，名称和编码走同一条路。
+  const wanted = sportsKey(request.resource);
+  const matches = resources.resources.filter(item => sportsKey(item.entry.name) === wanted || sportsKey(item.id) === wanted);
+  if (matches.length === 0) {
+    const names = [...new Set(resources.resources.map(item => sportsKey(item.entry.name)).filter(Boolean))];
+    return {
+      state: "resource_not_found", wanted: request.resource,
+      available_count: names.length, available: names.slice(0, sportsAvailableLimit),
+    };
+  }
   if (matches.length > 1) {
     return {
       state: "resource_ambiguous", wanted: request.resource, matches: matches.length,
@@ -428,6 +437,12 @@ async function readSports(page, request) {
   if (chosen.entry.type !== undefined) report.resource_type = chosen.entry.type;
   return report;
 }
+
+// 比较用的写法：裁掉两端空白，内部连续空白折成一个空格。只用于比对，输出仍给服务端原名。
+function sportsKey(text) {
+  return typeof text === "string" ? text.trim().replace(/\s+/g, " ") : "";
+}
+const sportsAvailableLimit = 50;
 
 async function run() {
   const lookup = await lookupTask(sportsSpace, "sports_space_missing");

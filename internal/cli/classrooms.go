@@ -98,9 +98,13 @@ func unverifiedClassrooms(scope, reason string) result {
 
 // classroomsOccupancyReport 复核脚本回执：日期、校区与每一行教室都必须核验得过。
 func classroomsOccupancyReport(reply browserReply, campus, date string) (object, error) {
-	var echoedCampus, echoedDate string
-	if err := json.Unmarshal(reply["campus"], &echoedCampus); err != nil || echoedCampus != campus {
+	// 查询条件可以是全称、编码或简称：回执里的 campus_query 必须原样等于查询值，campus 是解析出来的全称。
+	var echoedQuery, echoedCampus, echoedDate string
+	if err := json.Unmarshal(reply["campus_query"], &echoedQuery); err != nil || echoedQuery != campus {
 		return nil, errors.New("页面校区与查询条件不一致。")
+	}
+	if err := json.Unmarshal(reply["campus"], &echoedCampus); err != nil || echoedCampus == "" {
+		return nil, errors.New("页面校区无法核验。")
 	}
 	if err := json.Unmarshal(reply["date"], &echoedDate); err != nil || echoedDate != date {
 		return nil, errors.New("页面日期与查询条件不一致。")
@@ -111,7 +115,7 @@ func classroomsOccupancyReport(reply browserReply, campus, date string) (object,
 	}
 	report := object{
 		"state": "ok", "service": classroomsService, "scope": classroomsScopeOccupancy,
-		"campus": campus, "date": date,
+		"campus": echoedCampus, "campus_query": campus, "date": date,
 	}
 	if raw, present := reply["campus_code"]; present {
 		var code string
@@ -120,7 +124,7 @@ func classroomsOccupancyReport(reply browserReply, campus, date string) (object,
 		}
 		report["campus_code"] = code
 	}
-	for _, field := range []string{"building", "building_code"} {
+	for _, field := range []string{"building", "building_code", "building_query"} {
 		if raw, present := reply[field]; present {
 			var value string
 			if err := json.Unmarshal(raw, &value); err != nil || value == "" {
@@ -241,8 +245,8 @@ func addClassrooms(root *cobra.Command, commands *registry) {
 	}
 	var campus, building, date string
 	var seats int
-	cmd.Flags().StringVar(&campus, "campus", "", "校区名称或编码；省略时只列出校区与楼宇")
-	cmd.Flags().StringVar(&building, "building", "", "楼宇名称或编码，须与 --campus 同用")
+	cmd.Flags().StringVar(&campus, "campus", "", "校区全称、简称或编码（如 九龙湖）；省略时只列出校区与楼宇")
+	cmd.Flags().StringVar(&building, "building", "", "楼宇全称、简称或编码，须与 --campus 同用")
 	cmd.Flags().StringVar(&date, "date", "", "查询日期 YYYY-MM-DD，默认今天（Asia/Shanghai）")
 	cmd.Flags().Var(decimalInt{&seats}, "seats", "上课座位数下限；实测只返回座位数不小于该值的教室")
 	cmd.PreRunE = func(cmd *cobra.Command, _ []string) error {

@@ -62,7 +62,46 @@ func campusExecutable() (string, error) {
 	if path, err := exec.LookPath("seu-campus"); err == nil {
 		return path, nil
 	}
-	return "", errors.New("没有找到 seu-campus 辅助程序。")
+	return "", errWorkbenchHelperMissing
+}
+
+// 工作台目录读不到的三种情形，调用方据此判断重试有没有用。
+var (
+	errWorkbenchHelperMissing = errors.New("没有找到 seu-campus 辅助程序。")
+	errWorkbenchTimeout       = errors.New("读取数智东南工作台目录超时。")
+	errWorkbenchUnreadable    = errors.New("无法读取数智东南工作台目录。")
+)
+
+// 测试里会压短。
+var workbenchTimeout = 10 * time.Second
+
+const (
+	workbenchRequires   = "macOS 上已打开并登录的数智东南客户端，以及运行 seu-cli 的终端拥有「辅助功能」权限"
+	workbenchFallback   = "seu-cli services"
+	registeredScopeNote = "这是已接入 seu-cli 的服务登记，不代表数智东南工作台当前可见的应用；后者用 seu-cli services --live 读取。"
+)
+
+// 实时目录读不到时的回执：说明这是哪一种目录、它依赖什么、读不到时该退到哪条命令，
+// 免得调用方把「工作台读不到」当成「一个服务都没有」。
+func workbenchUnavailable(catalog workbenchCatalog, err error) object {
+	reason, message, retryable := "client_error", catalog.Error, true
+	switch {
+	case catalog.Error != "":
+	case errors.Is(err, errWorkbenchHelperMissing):
+		reason, message, retryable = "helper_missing", err.Error()+"重新安装 seu-cli 后再试。", false
+	case errors.Is(err, errWorkbenchTimeout):
+		reason, message = "timeout", err.Error()+"确认数智东南客户端已打开且没有卡住后重试。"
+	case errors.Is(err, errWorkbenchUnreadable):
+		reason, message = "unreadable", err.Error()
+	default:
+		reason, message = "helper_failed", "seu-campus 辅助程序没有正常返回。"
+	}
+	return object{
+		"state": "catalog_unavailable", "scope": "visible_workbench", "reason": reason,
+		"message": message, "retryable": retryable,
+		"requires": workbenchRequires,
+		"fallback": object{"command": workbenchFallback, "scope": "registered_services", "note": registeredScopeNote},
+	}
 }
 
 func readWorkbench(ctx context.Context) (workbenchCatalog, error) {
@@ -71,16 +110,16 @@ func readWorkbench(ctx context.Context) (workbenchCatalog, error) {
 	if err != nil {
 		return report, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, workbenchTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "catalog")
 	cmd.WaitDelay = 2 * time.Second
 	output, runErr := cmd.Output()
 	if ctx.Err() != nil {
-		return report, ctx.Err()
+		return report, errWorkbenchTimeout
 	}
 	if err := json.Unmarshal(output, &report); err != nil {
-		return report, errors.New("无法读取数智东南工作台目录。")
+		return report, errWorkbenchUnreadable
 	}
 	return report, runErr
 }
@@ -109,11 +148,7 @@ func services(ctx context.Context, name string, live bool) result {
 		var err error
 		catalog, err = readWorkbench(ctx)
 		if err != nil || catalog.Error != "" {
-			message := catalog.Error
-			if message == "" {
-				message = err.Error()
-			}
-			return result{body: object{"state": "catalog_unavailable", "message": message}, code: 1}
+			return result{body: workbenchUnavailable(catalog, err), code: 1}
 		}
 		scope = "visible_workbench"
 	} else {
@@ -153,6 +188,8 @@ func services(ctx context.Context, name string, live bool) result {
 	}
 	if live {
 		report["version"], report["build"], report["categories"] = catalog.Version, catalog.Build, catalog.Categories
+	} else {
+		report["note"] = registeredScopeNote
 	}
 	if name == "" {
 		report["services"] = entries
