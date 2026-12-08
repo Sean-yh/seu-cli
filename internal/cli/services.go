@@ -18,20 +18,30 @@ type integration struct {
 	name     string
 	portal   string
 	commands []string
+	note     string
 }
 
 var integrations = []integration{
-	{"校园卡", "https://i.seu.edu.cn/", []string{"seu-cli balance card", "seu-cli spending"}},
-	{"网络服务", "https://selfservice.seu.edu.cn/Self/", []string{"seu-cli balance network", "seu-cli network summary", "seu-cli network bills", "seu-cli network topups"}},
-	{"报修咨询服务", repairPortal, []string{"seu-cli repair schema", "seu-cli repair draft", "seu-cli repair open", "seu-cli repair prepare", "seu-cli repair history", "seu-cli repair detail"}},
-	{"信息门户应用中心", portalHomeURL, []string{"seu-cli portal apps"}},
-	{"待办中心", "https://todo.seu.edu.cn/h5/pages/my/TodoList", []string{"seu-cli portal tasks", "seu-cli portal application"}},
-	{"课表", portalHomeURL, []string{"seu-cli academic timetable"}},
-	{"考试信息", portalHomeURL, []string{"seu-cli academic exams"}},
-	{"图书借阅", "https://libopac.seu.edu.cn/opac/search_adv.php", []string{"seu-cli library loans"}},
-	{"研修间预约", "https://libic.seu.edu.cn/", []string{"seu-cli library rooms"}},
-	{"东大校历", "https://jwc.seu.edu.cn/xl/list.htm", []string{"seu-cli campus calendar"}},
-	{"校园接驳车", "https://yingxin.seu.edu.cn/27756/list.htm", []string{"seu-cli campus shuttle"}},
+	{"校园卡", "https://i.seu.edu.cn/", []string{"seu-cli balance card", "seu-cli spending"}, "查询校园卡余额和个人消费明细。"},
+	{"校园卡充值", "https://vcard-app.seu.edu.cn/plat/shouyeUser", []string{"seu-cli recharge status", "seu-cli recharge open", "seu-cli recharge alert"}, "检查充值入口、预填充值页和查询低余额状态。"},
+	{"网络服务", "https://selfservice.seu.edu.cn/Self/", []string{"seu-cli balance network", "seu-cli network summary", "seu-cli network bills", "seu-cli network topups"}, "查询校园网余额、流量、账单和充值记录。"},
+	{"报修咨询服务", repairPortal, []string{"seu-cli repair schema", "seu-cli repair draft", "seu-cli repair open", "seu-cli repair prepare", "seu-cli repair history", "seu-cli repair detail"}, "查询本人报修记录，可准备表单，由本人提交。"},
+	{"信息门户应用中心", portalHomeURL, []string{"seu-cli portal apps"}, "查询门户当前可见的一批应用。"},
+	{"待办中心", "https://todo.seu.edu.cn/h5/pages/my/TodoList", []string{"seu-cli portal tasks", "seu-cli portal application"}, "查询本人待办和申请列表及可核验的申请进度。"},
+	{"课表", portalHomeURL, []string{"seu-cli academic timetable"}, "查询本人当前学期研究生课表。"},
+	{"考试信息", portalHomeURL, []string{"seu-cli academic exams"}, "查询本人当前学期研究生考试安排。"},
+	{"图书借阅", "https://libopac.seu.edu.cn/opac/search_adv.php", []string{"seu-cli library loans"}, "查询本人当前在借记录。"},
+	{"研修间预约", "https://libic.seu.edu.cn/", []string{"seu-cli library rooms"}, "查询区域、房间占用和空闲时段。"},
+	{"东大校历", "https://jwc.seu.edu.cn/xl/list.htm", []string{"seu-cli campus calendar"}, "查询教务处公开校历及附件。"},
+	{"校园接驳车", "https://yingxin.seu.edu.cn/27756/list.htm", []string{"seu-cli campus shuttle"}, "提供官方公告和实时入口指引。实时班次、预计到站时间在官方入口查看。"},
+	{"教室查借", "https://its.seu.edu.cn/its/crb/front/", []string{"seu-cli classrooms"}, "查询校区楼栋和指定日期的教室占用。"},
+	{"场馆预约", "https://dndxyyg.seu.edu.cn/yy-sys/pc/home", []string{"seu-cli sports"}, "查询体育场馆、时段和本人预约记录。"},
+	{"成绩查询", portalHomeURL, []string{"seu-cli grades"}, "通过研究生教务页面查询本人可见的成绩；适用范围为研究生账号。"},
+	{"第二课堂", "https://dekt.seu.edu.cn/zhtw/", []string{"seu-cli activities"}, "查询活动列表、本人活动和学时。"},
+	{"学位进度查询", degreeGuideURL, []string{"seu-cli academic degree-progress"}, "提供学位和毕业进度查询入口及硕博学位申请流程。"},
+	{"校盲评阅书", blindReviewGuideURL, []string{"seu-cli academic blind-review"}, "提供研究生院发布的查询和领取方式。"},
+	{"研究生证明", portalHomeURL, []string{"seu-cli academic certificate-types"}, "查询当前研究生账号在官方页面可选的证明类型。"},
+	{"素养讲座", "https://seugs.seu.edu.cn/29941/list.htm", []string{"seu-cli academic lectures"}, "查询教务处和研究生院公开讲座公告，按发布日期筛选。"},
 }
 
 type workbenchApp struct {
@@ -62,66 +72,49 @@ func campusExecutable() (string, error) {
 	if path, err := exec.LookPath("seu-campus"); err == nil {
 		return path, nil
 	}
-	return "", errWorkbenchHelperMissing
-}
-
-// 工作台目录读不到的三种情形，调用方据此判断重试有没有用。
-var (
-	errWorkbenchHelperMissing = errors.New("没有找到 seu-campus 辅助程序。")
-	errWorkbenchTimeout       = errors.New("读取数智东南工作台目录超时。")
-	errWorkbenchUnreadable    = errors.New("无法读取数智东南工作台目录。")
-)
-
-// 测试里会压短。
-var workbenchTimeout = 10 * time.Second
-
-const (
-	workbenchRequires   = "macOS 上已打开并登录的数智东南客户端，以及运行 seu-cli 的终端拥有「辅助功能」权限"
-	workbenchFallback   = "seu-cli services"
-	registeredScopeNote = "这是已接入 seu-cli 的服务登记，不代表数智东南工作台当前可见的应用；后者用 seu-cli services --live 读取。"
-)
-
-// 实时目录读不到时的回执：说明这是哪一种目录、它依赖什么、读不到时该退到哪条命令，
-// 免得调用方把「工作台读不到」当成「一个服务都没有」。
-func workbenchUnavailable(catalog workbenchCatalog, err error) object {
-	reason, message, retryable := "client_error", catalog.Error, true
-	switch {
-	case catalog.Error != "":
-	case errors.Is(err, errWorkbenchHelperMissing):
-		reason, message, retryable = "helper_missing", err.Error()+"重新安装 seu-cli 后再试。", false
-	case errors.Is(err, errWorkbenchTimeout):
-		reason, message = "timeout", err.Error()+"确认数智东南客户端已打开且没有卡住后重试。"
-	case errors.Is(err, errWorkbenchUnreadable):
-		reason, message = "unreadable", err.Error()
-	default:
-		reason, message = "helper_failed", "seu-campus 辅助程序没有正常返回。"
-	}
-	return object{
-		"state": "catalog_unavailable", "scope": "visible_workbench", "reason": reason,
-		"message": message, "retryable": retryable,
-		"requires": workbenchRequires,
-		"fallback": object{"command": workbenchFallback, "scope": "registered_services", "note": registeredScopeNote},
-	}
+	return "", errors.New("没有找到 seu-campus 辅助程序。")
 }
 
 func readWorkbench(ctx context.Context) (workbenchCatalog, error) {
 	var report workbenchCatalog
 	bin, err := campusExecutable()
 	if err != nil {
-		return report, err
+		return report, &workbenchUnavailable{reason: "helper_not_found", message: err.Error()}
 	}
-	ctx, cancel := context.WithTimeout(ctx, workbenchTimeout)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "catalog")
 	cmd.WaitDelay = 2 * time.Second
 	output, runErr := cmd.Output()
-	if ctx.Err() != nil {
-		return report, errWorkbenchTimeout
+	switch ctx.Err() {
+	case context.DeadlineExceeded:
+		return report, &workbenchUnavailable{reason: "helper_timeout", message: "读取数智东南工作台超时（10 秒）。", retryable: true}
+	case context.Canceled:
+		return report, &workbenchUnavailable{reason: "interrupted", message: "读取数智东南工作台被中断。", retryable: true}
 	}
 	if err := json.Unmarshal(output, &report); err != nil {
-		return report, errWorkbenchUnreadable
+		return report, &workbenchUnavailable{reason: "invalid_helper_output", message: "无法读取数智东南工作台目录。", retryable: true}
 	}
-	return report, runErr
+	if runErr != nil && report.Error == "" {
+		return report, &workbenchUnavailable{reason: "helper_failed", message: "seu-campus 读取工作台失败。", retryable: true}
+	}
+	return report, nil
+}
+
+// classifyWorkbench 把读不到工作台的原因归类：没装/找不到 helper、客户端没开或没权限、超时。
+func classifyWorkbench(catalog workbenchCatalog, err error) *workbenchUnavailable {
+	if err != nil {
+		var unavailable *workbenchUnavailable
+		if errors.As(err, &unavailable) {
+			return unavailable
+		}
+		return &workbenchUnavailable{reason: "helper_failed", message: err.Error(), retryable: true}
+	}
+	message := catalog.Error
+	if message == "" {
+		message = "数智东南工作台当前不可读。"
+	}
+	return &workbenchUnavailable{reason: "workbench_unavailable", message: message, retryable: true}
 }
 
 func addServices(root *cobra.Command, commands *registry) {
@@ -141,16 +134,45 @@ func addServices(root *cobra.Command, commands *registry) {
 	}, positional("name", "按应用名称查看详情", "?", nil))
 }
 
+// workbenchUnavailable 区分 --live 读不到工作台的原因，便于判断是否可重试。
+type workbenchUnavailable struct {
+	reason    string
+	message   string
+	retryable bool
+}
+
+func (e *workbenchUnavailable) Error() string { return e.message }
+
+const (
+	workbenchScopeRegistered = "registered_services"
+	workbenchScopeVisible    = "visible_workbench"
+)
+
+var workbenchRequires = []string{"数智东南客户端", "macOS 辅助功能权限"}
+
 func services(ctx context.Context, name string, live bool) result {
+	return servicesWith(ctx, name, live, readWorkbench)
+}
+
+func servicesWith(ctx context.Context, name string, live bool, read func(context.Context) (workbenchCatalog, error)) result {
 	var catalog workbenchCatalog
-	scope := "registered_services"
+	scope := workbenchScopeRegistered
 	if live {
 		var err error
-		catalog, err = readWorkbench(ctx)
+		catalog, err = read(ctx)
 		if err != nil || catalog.Error != "" {
-			return result{body: workbenchUnavailable(catalog, err), code: 1}
+			unavailable := classifyWorkbench(catalog, err)
+			return result{body: object{
+				"state":     "catalog_unavailable",
+				"scope":     workbenchScopeVisible,
+				"reason":    unavailable.reason,
+				"message":   unavailable.message,
+				"requires":  workbenchRequires,
+				"fallback":  "seu-cli services",
+				"retryable": unavailable.retryable,
+			}, code: 1}
 		}
-		scope = "visible_workbench"
+		scope = workbenchScopeVisible
 	} else {
 		catalog.App = appName
 		for _, service := range integrations {
@@ -170,6 +192,7 @@ func services(ctx context.Context, name string, live bool) result {
 				entry["state"] = "cli_available"
 				entry["portal"] = service.portal
 				entry["commands"] = service.commands
+				entry["note"] = service.note
 				available++
 				break
 			}
@@ -189,7 +212,8 @@ func services(ctx context.Context, name string, live bool) result {
 	if live {
 		report["version"], report["build"], report["categories"] = catalog.Version, catalog.Build, catalog.Categories
 	} else {
-		report["note"] = registeredScopeNote
+		// 静态目录是「已接入 CLI 的服务登记」，不等于工作台当前可见的应用。
+		report["note"] = "这是已接入 CLI 的服务登记，不等于数智东南工作台当前可见的应用；后者用 seu-cli services --live 读取。"
 	}
 	if name == "" {
 		report["services"] = entries

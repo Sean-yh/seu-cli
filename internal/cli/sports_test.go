@@ -279,6 +279,49 @@ console.log(JSON.stringify({ listing, picked }));
 	}
 }
 
+// 服务端资源名可能带前导空格：裁剪过的输入必须能匹配上，回执里 resource 给服务端原名。
+func TestSportsScriptMatchesTrimmedResourceName(t *testing.T) {
+	reply := sportsScript(t, `
+replies["findResourcesAllByAccount"] = resourcesReply([
+  resource({ resources_name: "  测试场馆一号" }),
+  resource({ id: "RES2", resources_name: "测试  场馆二号", resources_type_name: "游泳馆" }),
+]);
+replies["findResourcesTimeSlotByResourcesIdAndDate"] = slotsReply([slot()]);
+const trimmed = await readSports(page, { scope: "slots", resource: "测试场馆一号", date: "2026-12-08", limit: 10, offset: 0 });
+const spaced = await readSports(page, { scope: "slots", resource: "测试 场馆二号", date: "2026-12-08", limit: 10, offset: 0 });
+const byId = await readSports(page, { scope: "slots", resource: " RES1 ", date: "2026-12-08", limit: 10, offset: 0 });
+const missing = await readSports(page, { scope: "slots", resource: "没有这个场馆", date: "2026-12-08", limit: 10, offset: 0 });
+console.log(JSON.stringify({ trimmed, spaced, byId, missing }));
+`)
+	trimmed := object(reply["trimmed"].(map[string]any))
+	if trimmed["state"] != "ok" || trimmed["scope"] != "resource_slots" ||
+		trimmed["resource"] != "  测试场馆一号" || trimmed["resource_query"] != "测试场馆一号" {
+		t.Fatal(trimmed)
+	}
+	// 服务端名字内部的连续空白折叠成一个空格后也能命中，resource_query 仍是调用方的输入。
+	spaced := object(reply["spaced"].(map[string]any))
+	if spaced["state"] != "ok" || spaced["resource"] != "测试  场馆二号" ||
+		spaced["resource_query"] != "测试 场馆二号" {
+		t.Fatal(spaced)
+	}
+	if byID := object(reply["byId"].(map[string]any)); byID["state"] != "ok" || byID["resource"] != "  测试场馆一号" {
+		t.Fatal(byID)
+	}
+	// 找不到时把候选名称（去空格后的）列出来，错误自解释。
+	missing := object(reply["missing"].(map[string]any))
+	if missing["state"] != "resource_not_found" || missing["wanted"] != "没有这个场馆" ||
+		missing["candidate_count"] != float64(2) {
+		t.Fatal(missing)
+	}
+	candidates := missing["candidates"].([]any)
+	if len(candidates) != 2 {
+		t.Fatal(missing)
+	}
+	if candidate := object(candidates[0].(map[string]any)); candidate["name"] != "测试场馆一号" || candidate["id"] != "RES1" {
+		t.Fatal(candidate)
+	}
+}
+
 func TestSportsScriptStates(t *testing.T) {
 	for _, test := range []struct {
 		name, scenario, state string
@@ -600,44 +643,5 @@ func TestSportsUsage(t *testing.T) {
 	}
 	if _, err := os.Stat(calls); !os.IsNotExist(err) {
 		t.Fatalf("browser was called for a usage error: %v", err)
-	}
-}
-
-// 服务端的资源名带首尾空格、内部连续空白时，裁过的查询值也要能对上；
-// 找不到时把可选名称（规范化后的）列出来。
-func TestSportsScriptMatchesNamesWithStraySpaces(t *testing.T) {
-	reply := sportsScript(t, `
-replies["findResourcesAllByAccount"] = resourcesReply([
-  resource({ id: "RES1", resources_name: " 九龙湖游泳馆" }),
-  resource({ id: "RES2", resources_name: "桃园  体育馆 " }),
-]);
-replies["findResourcesTimeSlotByResourcesIdAndDate"] = slotsReply([slot()]);
-const ask = name => readSports(page, { scope: "slots", resource: name, date: "2026-12-08", limit: 10, offset: 0 });
-const padded = await ask("九龙湖游泳馆");
-const folded = await ask("桃园 体育馆");
-const byId = await ask("RES2");
-const asked = requests.filter(item => item.payload.operationName === "findResourcesTimeSlotByResourcesIdAndDate")
-  .map(item => item.payload.variables.resourcesId);
-console.log(JSON.stringify({ padded, folded, byId, missing: await ask("四牌楼游泳馆"), asked }));
-`)
-	part := func(key string) object { return object(reply[key].(map[string]any)) }
-	if padded := part("padded"); padded["state"] != "ok" || padded["resource"] != " 九龙湖游泳馆" ||
-		padded["resource_query"] != "九龙湖游泳馆" {
-		t.Fatal(padded)
-	}
-	if folded := part("folded"); folded["state"] != "ok" || folded["resource_query"] != "桃园 体育馆" {
-		t.Fatal(folded)
-	}
-	if byID := part("byId"); byID["state"] != "ok" {
-		t.Fatal(byID)
-	}
-	if asked := reply["asked"].([]any); len(asked) != 3 || asked[0] != "RES1" || asked[1] != "RES2" || asked[2] != "RES2" {
-		t.Fatal(asked)
-	}
-	missing := part("missing")
-	available := missing["available"].([]any)
-	if missing["state"] != "resource_not_found" || missing["available_count"] != float64(2) ||
-		len(available) != 2 || available[0] != "九龙湖游泳馆" || available[1] != "桃园 体育馆" {
-		t.Fatal(missing)
 	}
 }

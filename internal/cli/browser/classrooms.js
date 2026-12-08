@@ -101,20 +101,31 @@ function classroomsTree(data) {
   return { state: "ok", campuses };
 }
 
-const classroomsChoiceLimit = 50;
-const classroomsKey = text => String(text).trim().replace(/\s+/g, " ");
-const classroomsChoices = items => items.slice(0, classroomsChoiceLimit).map(item => ({ name: item.name, code: item.code }));
-
-// 挑一项：全称或编码精确命中优先（原有行为不变）；都没有才认简称，
-// 也就是名称里包含查询值（「九龙湖」→「九龙湖校区」）。零个与多个都要报出来并列出可选项，绝不猜。
+// 名称或编码：先精确匹配（优先级不变），无命中再按简称匹配。
+// 简称 = 去掉「校区」这类后缀后的名字，按相等、前缀或包含命中；命中多条一律报歧义，绝不猜。
+function classroomsNormalize(value) {
+  return String(value ?? "").replace(/\s+/g, " ").trim();
+}
+function classroomsShort(name) {
+  return classroomsNormalize(name).replace(/(校区|分校|校园|院区)$/u, "");
+}
+function classroomsOptions(items) {
+  return items.map(item => ({ name: item.name, code: item.code }));
+}
 function classroomsPick(items, wanted) {
-  const want = classroomsKey(wanted);
-  let matches = items.filter(item => item.name === wanted || item.code === wanted);
-  if (matches.length === 0) matches = items.filter(item => classroomsKey(item.name) === want);
-  if (matches.length === 0 && want) matches = items.filter(item => classroomsKey(item.name).includes(want));
-  if (matches.length === 1) return { state: "ok", item: matches[0] };
-  if (matches.length === 0) return { state: "not_found", matches: 0, available: classroomsChoices(items) };
-  return { state: "ambiguous", matches: matches.length, candidates: classroomsChoices(matches) };
+  const exact = items.filter(item => item.name === wanted || item.code === wanted);
+  if (exact.length === 1) return { state: "ok", item: exact[0], match: "exact" };
+  if (exact.length > 1) return { state: "ambiguous", matches: exact.length, candidates: classroomsOptions(exact) };
+  const target = classroomsShort(wanted);
+  if (target === "") return { state: "not_found", matches: 0, available: classroomsOptions(items) };
+  const loose = items.filter(item => {
+    const name = classroomsShort(item.name);
+    return name === target || classroomsNormalize(item.code) === target ||
+      name.startsWith(target) || name.includes(target);
+  });
+  if (loose.length === 1) return { state: "ok", item: loose[0], match: "short" };
+  if (loose.length === 0) return { state: "not_found", matches: 0, available: classroomsOptions(items) };
+  return { state: "ambiguous", matches: loose.length, candidates: classroomsOptions(loose) };
 }
 
 // 可选字段：缺失或 null 就省略；出现了但类型不对就算结构变化。
@@ -232,6 +243,7 @@ async function readClassrooms(page, request) {
     };
   }
   let building = null;
+  let buildingMatch = null;
   if (request.building) {
     const picked = classroomsPick(campus.item.buildings, request.building);
     if (picked.state === "not_found") {
@@ -242,11 +254,12 @@ async function readClassrooms(page, request) {
     }
     if (picked.state === "ambiguous") {
       return {
-        state: "building_ambiguous", wanted: request.building, campus: campus.item.name, matches: picked.matches,
-        candidates: picked.candidates,
+        state: "building_ambiguous", wanted: request.building, campus: campus.item.name,
+        matches: picked.matches, candidates: picked.candidates,
       };
     }
     building = picked.item;
+    buildingMatch = picked.match;
   }
   const body = { campusCode: campus.item.code, bookingDateList: [request.date] };
   if (building) body.teachingBuildingCode = building.code;
@@ -260,14 +273,16 @@ async function readClassrooms(page, request) {
   if (rows.state !== "ok") return rows;
   const report = {
     state: "ok", scope: "classroom_occupancy", service: classroomsService,
-    campus: campus.item.name, campus_code: campus.item.code, campus_query: request.campus,
+    campus: campus.item.name, campus_code: campus.item.code,
+    campus_query: request.campus, campus_match: campus.match,
     date: request.date,
     count: rows.rows.length, empty: rows.rows.length === 0,
     null_occupancy_rows: rows.nullOccupancy,
     classrooms: rows.rows, notes: classroomsNotes,
   };
   if (building) {
-    report.building = building.name; report.building_code = building.code; report.building_query = request.building;
+    report.building = building.name; report.building_code = building.code;
+    report.building_query = request.building; report.building_match = buildingMatch;
   }
   if (typeof request.seats === "number") report.seats = request.seats;
   return report;

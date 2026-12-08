@@ -262,6 +262,54 @@ console.log(JSON.stringify(outcome));`, "login_required"},
 }
 
 // bookingOrderList 为 null 是服务端自己表明「无占用记录」：按空列表处理并报出这样的行数。
+// 简称：先精确匹配（名称或编码），无命中再按去掉「校区」等后缀后的相等、前缀或包含匹配；
+// 命中多条报歧义并给候选，找不到时附上可选值。
+func TestClassroomsScriptShortNames(t *testing.T) {
+	reply := classroomsScript(t, `
+const shortTree = () => envelope([
+  { label: "甲湖校区", value: "C1", children: [
+    { label: "教一北楼", value: "B1", children: null },
+    { label: "教一南楼", value: "B2", children: null },
+  ] },
+  { label: "乙桥校区", value: "C2", children: [{ label: "教一", value: "B3", children: null }] },
+]);
+replies["/its/crb/back/api/building/booking/tree"] = shortTree();
+replies["/its/crb/back/api/booking/classroom/list"] = envelope([]);
+const shortCampus = await readClassrooms(page, { campus: "甲湖", building: null, date: "2026-12-08", seats: null });
+const byCode = await readClassrooms(page, { campus: "C2", building: "B3", date: "2026-12-08", seats: null });
+const ambiguousBuilding = await readClassrooms(page, { campus: "甲湖校区", building: "教一", date: "2026-12-08", seats: null });
+const unknownCampus = await readClassrooms(page, { campus: "丙山", building: null, date: "2026-12-08", seats: null });
+console.log(JSON.stringify({ shortCampus, byCode, ambiguousBuilding, unknownCampus, body: bodies[bodies.length - 1].body }));
+`)
+	shortCampus := object(reply["shortCampus"].(map[string]any))
+	if shortCampus["state"] != "ok" || shortCampus["campus"] != "甲湖校区" || shortCampus["campus_code"] != "C1" ||
+		shortCampus["campus_query"] != "甲湖" || shortCampus["campus_match"] != "short" {
+		t.Fatal(shortCampus)
+	}
+	// 编码与全称仍然优先精确命中，行为不变。
+	byCode := object(reply["byCode"].(map[string]any))
+	if byCode["state"] != "ok" || byCode["campus"] != "乙桥校区" || byCode["campus_match"] != "exact" ||
+		byCode["building"] != "教一" || byCode["building_match"] != "exact" {
+		t.Fatal(byCode)
+	}
+	ambiguous := object(reply["ambiguousBuilding"].(map[string]any))
+	if ambiguous["state"] != "building_ambiguous" || ambiguous["wanted"] != "教一" || ambiguous["matches"] != float64(2) ||
+		len(ambiguous["candidates"].([]any)) != 2 {
+		t.Fatal(ambiguous)
+	}
+	if candidate := object(ambiguous["candidates"].([]any)[0].(map[string]any)); candidate["name"] != "教一北楼" ||
+		candidate["code"] != "B1" {
+		t.Fatal(candidate)
+	}
+	unknown := object(reply["unknownCampus"].(map[string]any))
+	if unknown["state"] != "campus_not_found" || unknown["wanted"] != "丙山" || len(unknown["available"].([]any)) != 2 {
+		t.Fatal(unknown)
+	}
+	if option := object(unknown["available"].([]any)[0].(map[string]any)); option["name"] != "甲湖校区" || option["code"] != "C1" {
+		t.Fatal(option)
+	}
+}
+
 func TestClassroomsScriptNullOccupancy(t *testing.T) {
 	reply := classroomsScript(t, `
 replies["/its/crb/back/api/building/booking/tree"] = tree();
@@ -370,8 +418,10 @@ func TestClassroomsTreeCommand(t *testing.T) {
 }
 
 func TestClassroomsOccupancyCommand(t *testing.T) {
-	stubClassroomsBrowser(t, `{"state":"ok","scope":"classroom_occupancy","service":"教室查借","campus":"测试校区甲","campus_query":"测试校区甲",`+
-		`"campus_code":"C1","building":"测试楼一","building_code":"B1","date":"2026-12-08","seats":50,"count":1,"empty":false,`+
+	stubClassroomsBrowser(t, `{"state":"ok","scope":"classroom_occupancy","service":"教室查借","campus":"测试校区甲",`+
+		`"campus_code":"C1","campus_query":"测试校区甲","campus_match":"exact",`+
+		`"building":"测试楼一","building_code":"B1","building_query":"测试楼一","building_match":"exact",`+
+		`"date":"2026-12-08","seats":50,"count":1,"empty":false,`+
 		`"null_occupancy_rows":0,`+
 		`"classrooms":[{"classroom_code":"R101","classroom_name":"测试楼一-101","occupied":true,`+
 		`"occupancy":[{"start":"08:00","end":"09:40","type":"上课占用","type_code":"1"}],`+
@@ -379,6 +429,8 @@ func TestClassroomsOccupancyCommand(t *testing.T) {
 	body := readResult(t, 0, "classrooms", "--campus", " 测试校区甲 ", "--building", "测试楼一",
 		"--date", "2026-12-08", "--seats", "50")
 	if body["state"] != "ok" || body["campus"] != "测试校区甲" || body["building"] != "测试楼一" ||
+		body["campus_query"] != "测试校区甲" || body["campus_match"] != "exact" ||
+		body["building_query"] != "测试楼一" || body["building_match"] != "exact" ||
 		body["date"] != "2026-12-08" || body["seats"] != float64(50) || body["count"] != float64(1) {
 		t.Fatal(body)
 	}
@@ -389,19 +441,48 @@ func TestClassroomsOccupancyCommand(t *testing.T) {
 	}
 }
 
+// 简称命中时回执里的 campus / building 是解析出来的名称，与查询值不同；
+// Go 侧按 campus_query / building_query 与匹配方式复核，不要求名称等于查询值。
+func TestClassroomsAcceptsShortNameMatch(t *testing.T) {
+	stubClassroomsBrowser(t, `{"state":"ok","scope":"classroom_occupancy","service":"教室查借","campus":"甲湖校区",`+
+		`"campus_code":"C1","campus_query":"甲湖","campus_match":"short","building":"教一北楼","building_code":"B1",`+
+		`"building_query":"教一北","building_match":"short","date":"2026-12-08","count":0,"empty":true,`+
+		`"null_occupancy_rows":0,"classrooms":[],"notes":["说明"]}`)
+	body := readResult(t, 0, "classrooms", "--campus", "甲湖", "--building", "教一北", "--date", "2026-12-08")
+	if body["state"] != "ok" || body["campus"] != "甲湖校区" || body["campus_code"] != "C1" ||
+		body["campus_query"] != "甲湖" || body["campus_match"] != "short" ||
+		body["building"] != "教一北楼" || body["building_query"] != "教一北" || body["building_match"] != "short" {
+		t.Fatal(body)
+	}
+}
+
 func TestClassroomsRejectsMismatchAndBrokenReplies(t *testing.T) {
 	for _, test := range []struct{ name, reply, reason string }{
-		{"campus differs", `{"state":"ok","scope":"classroom_occupancy","campus":"别的校区","campus_query":"别的校区","date":"2026-12-08","classrooms":[]}`, "页面校区与查询条件不一致"},
-		{"date differs", `{"state":"ok","scope":"classroom_occupancy","campus":"测试校区甲","campus_query":"测试校区甲","date":"2026-12-09","classrooms":[]}`, "页面日期与查询条件不一致"},
-		{"classrooms missing", `{"state":"ok","scope":"classroom_occupancy","campus":"测试校区甲","campus_query":"测试校区甲","date":"2026-12-08"}`, "教室列表无法核验"},
-		{"classrooms null", `{"state":"ok","scope":"classroom_occupancy","campus":"测试校区甲","campus_query":"测试校区甲","date":"2026-12-08","classrooms":null}`, "教室列表无法核验"},
-		{"classroom without code", `{"state":"ok","scope":"classroom_occupancy","campus":"测试校区甲","campus_query":"测试校区甲","date":"2026-12-08",` +
+		{"campus query differs", `{"state":"ok","scope":"classroom_occupancy","campus":"测试校区甲","campus_code":"C1",` +
+			`"campus_query":"别的查询","campus_match":"exact","date":"2026-12-08","classrooms":[]}`, "页面校区与查询条件不一致"},
+		{"campus differs", `{"state":"ok","scope":"classroom_occupancy","campus":"别的校区","campus_code":"C9",` +
+			`"campus_query":"测试校区甲","campus_match":"exact","date":"2026-12-08","classrooms":[]}`, "页面校区与查询条件不一致"},
+		{"campus match broken", `{"state":"ok","scope":"classroom_occupancy","campus":"测试校区甲","campus_code":"C1",` +
+			`"campus_query":"测试校区甲","campus_match":"fuzzy","date":"2026-12-08","classrooms":[]}`, "校区匹配方式无法核验"},
+		{"campus code missing", `{"state":"ok","scope":"classroom_occupancy","campus":"测试校区甲",` +
+			`"campus_query":"测试校区甲","campus_match":"exact","date":"2026-12-08","classrooms":[]}`, "校区编码无法核验"},
+		{"date differs", `{"state":"ok","scope":"classroom_occupancy","campus":"测试校区甲","campus_code":"C1",` +
+			`"campus_query":"测试校区甲","campus_match":"exact","date":"2026-12-09","classrooms":[]}`, "页面日期与查询条件不一致"},
+		{"classrooms missing", `{"state":"ok","scope":"classroom_occupancy","campus":"测试校区甲","campus_code":"C1",` +
+			`"campus_query":"测试校区甲","campus_match":"exact","date":"2026-12-08"}`, "教室列表无法核验"},
+		{"classrooms null", `{"state":"ok","scope":"classroom_occupancy","campus":"测试校区甲","campus_code":"C1",` +
+			`"campus_query":"测试校区甲","campus_match":"exact","date":"2026-12-08","classrooms":null}`, "教室列表无法核验"},
+		{"classroom without code", `{"state":"ok","scope":"classroom_occupancy","campus":"测试校区甲","campus_code":"C1",` +
+			`"campus_query":"测试校区甲","campus_match":"exact","date":"2026-12-08",` +
 			`"classrooms":[{"classroom_code":"","classroom_name":"x","occupancy":[]}]}`, "教室名称无法核验"},
-		{"duplicate classroom", `{"state":"ok","scope":"classroom_occupancy","campus":"测试校区甲","campus_query":"测试校区甲","date":"2026-12-08",` +
+		{"duplicate classroom", `{"state":"ok","scope":"classroom_occupancy","campus":"测试校区甲","campus_code":"C1",` +
+			`"campus_query":"测试校区甲","campus_match":"exact","date":"2026-12-08",` +
 			`"classrooms":[{"classroom_code":"R1","classroom_name":"x","occupancy":[]},{"classroom_code":"R1","classroom_name":"y","occupancy":[]}]}`, "教室编码重复"},
-		{"occupancy null", `{"state":"ok","scope":"classroom_occupancy","campus":"测试校区甲","campus_query":"测试校区甲","date":"2026-12-08",` +
+		{"occupancy null", `{"state":"ok","scope":"classroom_occupancy","campus":"测试校区甲","campus_code":"C1",` +
+			`"campus_query":"测试校区甲","campus_match":"exact","date":"2026-12-08",` +
 			`"classrooms":[{"classroom_code":"R1","classroom_name":"x","occupancy":null}]}`, "占用记录无法核验"},
-		{"segment broken", `{"state":"ok","scope":"classroom_occupancy","campus":"测试校区甲","campus_query":"测试校区甲","date":"2026-12-08",` +
+		{"segment broken", `{"state":"ok","scope":"classroom_occupancy","campus":"测试校区甲","campus_code":"C1",` +
+			`"campus_query":"测试校区甲","campus_match":"exact","date":"2026-12-08",` +
 			`"classrooms":[{"classroom_code":"R1","classroom_name":"x","occupancy":[{"start":"09:00","end":"08:00","type":"上课占用"}]}]}`, "占用时间段无法核验"},
 		{"unknown scope", `{"state":"ok","scope":"something_else"}`, "回执范围无法核验"},
 		{"tree missing", `{"state":"ok","scope":"campus_tree"}`, "校区列表无法核验"},
@@ -470,73 +551,5 @@ func TestClassroomsUsage(t *testing.T) {
 	}
 	if _, err := os.Stat(calls); !os.IsNotExist(err) {
 		t.Fatalf("browser was called for a usage error: %v", err)
-	}
-}
-
-// 简称：全称和编码都没命中时，名称里包含查询值就算；回执同时给出解析出的全称和原查询值。
-func TestClassroomsScriptAcceptsShortNames(t *testing.T) {
-	reply := classroomsScript(t, `
-replies["/its/crb/back/api/building/booking/tree"] = envelope([
-  { label: "九龙湖校区", value: "C1", children: [
-    { label: "教一", value: "B1", children: null }, { label: "教一附楼", value: "B2", children: null },
-    { label: " 纪忠楼 ", value: "B3", children: null },
-  ] },
-  { label: "四牌楼校区", value: "C2", children: [] },
-]);
-replies["/its/crb/back/api/booking/classroom/list"] = envelope([]);
-const ask = (campus, building = null) => readClassrooms(page, { campus, building, date: "2026-12-08", seats: null });
-console.log(JSON.stringify({
-  short: await ask("九龙湖"), exact: await ask("九龙湖", "教一"), spaced: await ask("C1", "纪忠"),
-  ambiguous: await ask("校区"), ambiguousBuilding: await ask("九龙湖校区", "教"),
-  unknown: await ask("丁家桥"), unknownBuilding: await ask("九龙湖", "没有这栋楼"),
-  bodies,
-}));`)
-	part := func(key string) object { return object(reply[key].(map[string]any)) }
-	if short := part("short"); short["state"] != "ok" || short["campus"] != "九龙湖校区" ||
-		short["campus_code"] != "C1" || short["campus_query"] != "九龙湖" {
-		t.Fatal(short)
-	}
-	// 「教一」同时是「教一附楼」的一部分：精确命中优先，不算歧义。
-	if exact := part("exact"); exact["state"] != "ok" || exact["building_code"] != "B1" || exact["building_query"] != "教一" {
-		t.Fatal(exact)
-	}
-	if spaced := part("spaced"); spaced["state"] != "ok" || spaced["building_code"] != "B3" {
-		t.Fatal(spaced)
-	}
-	if ambiguous := part("ambiguous"); ambiguous["state"] != "campus_ambiguous" || ambiguous["matches"] != float64(2) ||
-		len(ambiguous["candidates"].([]any)) != 2 {
-		t.Fatal(ambiguous)
-	}
-	if ambiguous := part("ambiguousBuilding"); ambiguous["state"] != "building_ambiguous" ||
-		len(ambiguous["candidates"].([]any)) != 2 {
-		t.Fatal(ambiguous)
-	}
-	unknown := part("unknown")
-	if unknown["state"] != "campus_not_found" || len(unknown["available"].([]any)) != 2 {
-		t.Fatal(unknown)
-	}
-	if first := unknown["available"].([]any)[0].(map[string]any); first["name"] != "九龙湖校区" || first["code"] != "C1" {
-		t.Fatal(first)
-	}
-	if unknown := part("unknownBuilding"); unknown["state"] != "building_not_found" || unknown["campus"] != "九龙湖校区" ||
-		len(unknown["available"].([]any)) != 3 {
-		t.Fatal(unknown)
-	}
-}
-
-// 用简称查询：回执里的全称与查询值不同，只要 campus_query 原样对得上就接受。
-func TestClassroomsCommandAcceptsResolvedCampus(t *testing.T) {
-	stubClassroomsBrowser(t, `{"state":"ok","scope":"classroom_occupancy","service":"教室查借","campus":"九龙湖校区",`+
-		`"campus_code":"C1","campus_query":"九龙湖","building":"教一","building_code":"B1","building_query":"教一",`+
-		`"date":"2026-12-08","count":0,"empty":true,"null_occupancy_rows":0,"classrooms":[],"notes":["说明"]}`)
-	body := readResult(t, 0, "classrooms", "--campus", "九龙湖", "--building", "教一", "--date", "2026-12-08")
-	if body["state"] != "ok" || body["campus"] != "九龙湖校区" || body["campus_query"] != "九龙湖" ||
-		body["building_query"] != "教一" {
-		t.Fatal(body)
-	}
-	stubClassroomsBrowser(t, `{"state":"ok","scope":"classroom_occupancy","campus":"九龙湖校区","campus_query":"四牌楼",`+
-		`"date":"2026-12-08","classrooms":[]}`)
-	if body := readResult(t, 1, "classrooms", "--campus", "九龙湖", "--date", "2026-12-08"); body["state"] != "classrooms_unverified" {
-		t.Fatal(body)
 	}
 }

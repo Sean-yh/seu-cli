@@ -96,15 +96,26 @@ func unverifiedClassrooms(scope, reason string) result {
 	}
 }
 
-// classroomsOccupancyReport 复核脚本回执：日期、校区与每一行教室都必须核验得过。
-func classroomsOccupancyReport(reply browserReply, campus, date string) (object, error) {
-	// 查询条件可以是全称、编码或简称：回执里的 campus_query 必须原样等于查询值，campus 是解析出来的全称。
-	var echoedQuery, echoedCampus, echoedDate string
-	if err := json.Unmarshal(reply["campus_query"], &echoedQuery); err != nil || echoedQuery != campus {
+// classroomsOccupancyReport 复核脚本回执：查询条件、解析出来的校区与楼宇、每一行教室都必须核验得过。
+// campus_query / building_query 必须原样等于查询值；campus / building 是解析出来的名称，
+// 按名称或编码精确命中时必须真的等于查询值，简称命中时至少要有可核验的编码。
+func classroomsOccupancyReport(reply browserReply, campus, building, date string) (object, error) {
+	var echoedCampusQuery, echoedCampus, echoedCampusCode, campusMatch, echoedDate string
+	if err := json.Unmarshal(reply["campus_query"], &echoedCampusQuery); err != nil || echoedCampusQuery != campus {
 		return nil, errors.New("页面校区与查询条件不一致。")
 	}
 	if err := json.Unmarshal(reply["campus"], &echoedCampus); err != nil || echoedCampus == "" {
 		return nil, errors.New("页面校区无法核验。")
+	}
+	if err := json.Unmarshal(reply["campus_code"], &echoedCampusCode); err != nil || echoedCampusCode == "" {
+		return nil, errors.New("校区编码无法核验。")
+	}
+	if err := json.Unmarshal(reply["campus_match"], &campusMatch); err != nil ||
+		(campusMatch != "exact" && campusMatch != "short") {
+		return nil, errors.New("校区匹配方式无法核验。")
+	}
+	if campusMatch == "exact" && echoedCampus != campus && echoedCampusCode != campus {
+		return nil, errors.New("页面校区与查询条件不一致。")
 	}
 	if err := json.Unmarshal(reply["date"], &echoedDate); err != nil || echoedDate != date {
 		return nil, errors.New("页面日期与查询条件不一致。")
@@ -115,23 +126,31 @@ func classroomsOccupancyReport(reply browserReply, campus, date string) (object,
 	}
 	report := object{
 		"state": "ok", "service": classroomsService, "scope": classroomsScopeOccupancy,
-		"campus": echoedCampus, "campus_query": campus, "date": date,
+		"campus": echoedCampus, "campus_code": echoedCampusCode,
+		"campus_query": campus, "campus_match": campusMatch, "date": date,
 	}
-	if raw, present := reply["campus_code"]; present {
-		var code string
-		if err := json.Unmarshal(raw, &code); err != nil || code == "" {
-			return nil, errors.New("校区编码无法核验。")
+	if building != "" {
+		var echoedBuildingQuery, echoedBuilding, echoedBuildingCode, buildingMatch string
+		if err := json.Unmarshal(reply["building_query"], &echoedBuildingQuery); err != nil || echoedBuildingQuery != building {
+			return nil, errors.New("页面楼宇与查询条件不一致。")
 		}
-		report["campus_code"] = code
-	}
-	for _, field := range []string{"building", "building_code", "building_query"} {
-		if raw, present := reply[field]; present {
-			var value string
-			if err := json.Unmarshal(raw, &value); err != nil || value == "" {
-				return nil, errors.New("楼宇无法核验。")
-			}
-			report[field] = value
+		if err := json.Unmarshal(reply["building"], &echoedBuilding); err != nil || echoedBuilding == "" {
+			return nil, errors.New("楼宇无法核验。")
 		}
+		if err := json.Unmarshal(reply["building_code"], &echoedBuildingCode); err != nil || echoedBuildingCode == "" {
+			return nil, errors.New("楼宇编码无法核验。")
+		}
+		if err := json.Unmarshal(reply["building_match"], &buildingMatch); err != nil ||
+			(buildingMatch != "exact" && buildingMatch != "short") {
+			return nil, errors.New("楼宇匹配方式无法核验。")
+		}
+		if buildingMatch == "exact" && echoedBuilding != building && echoedBuildingCode != building {
+			return nil, errors.New("页面楼宇与查询条件不一致。")
+		}
+		report["building"] = echoedBuilding
+		report["building_code"] = echoedBuildingCode
+		report["building_query"] = building
+		report["building_match"] = buildingMatch
 	}
 	if raw, present := reply["seats"]; present {
 		var seats int
@@ -245,8 +264,8 @@ func addClassrooms(root *cobra.Command, commands *registry) {
 	}
 	var campus, building, date string
 	var seats int
-	cmd.Flags().StringVar(&campus, "campus", "", "校区全称、简称或编码（如 九龙湖）；省略时只列出校区与楼宇")
-	cmd.Flags().StringVar(&building, "building", "", "楼宇全称、简称或编码，须与 --campus 同用")
+	cmd.Flags().StringVar(&campus, "campus", "", "校区名称或编码；省略时只列出校区与楼宇")
+	cmd.Flags().StringVar(&building, "building", "", "楼宇名称或编码，须与 --campus 同用")
 	cmd.Flags().StringVar(&date, "date", "", "查询日期 YYYY-MM-DD，默认今天（Asia/Shanghai）")
 	cmd.Flags().Var(decimalInt{&seats}, "seats", "上课座位数下限；实测只返回座位数不小于该值的教室")
 	cmd.PreRunE = func(cmd *cobra.Command, _ []string) error {
@@ -328,7 +347,7 @@ func addClassrooms(root *cobra.Command, commands *registry) {
 		case classroomsScopeTree:
 			report, err = classroomsTreeReport(reply)
 		case classroomsScopeOccupancy:
-			report, err = classroomsOccupancyReport(reply, wantedCampus, wantedDate)
+			report, err = classroomsOccupancyReport(reply, wantedCampus, wantedBuilding, wantedDate)
 		default:
 			return unverifiedClassrooms(scope, "回执范围无法核验。"), nil
 		}

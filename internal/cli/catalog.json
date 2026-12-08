@@ -51,7 +51,8 @@
     "name": "学位进度查询",
     "entry": "数智东南 → 工作台 → 学位进度查询",
     "evidence": "entry_seen",
-    "read": "已打开学位申请进度查询及毕业申请进度查询。两个查询结果页待进一步验证。",
+    "read": "提供学位申请进度和毕业申请进度的官方入口及硕博学位申请流程。个人进度结果待验证。",
+    "commands": ["seu-cli academic degree-progress"],
     "confirmation": "学位或毕业申请由学生及有权审批人员按流程确认。",
     "source": "https://seugs.seu.edu.cn/2023/0421/c28879a442527/page.htm"
   },
@@ -79,8 +80,9 @@
     "area": "academic",
     "name": "研究生证明",
     "entry": "信息门户 → 应用中心 → 研究生证明打印",
-    "evidence": "entry_seen",
-    "read": "账号可见证明打印入口。证明类型和签章下载权限由业务页确定。",
+    "evidence": "cli_read",
+    "read": "可读取当前研究生账号在类型选择弹窗看到的证明类型。实际签章与下载权限由业务页确定。",
+    "commands": ["seu-cli academic certificate-types"],
     "prepare": "可先整理所需证明类型和使用目的。",
     "confirmation": "由本人选择用途并下载或打印。",
     "source": "https://i.seu.edu.cn/"
@@ -99,10 +101,11 @@
     "area": "academic",
     "name": "素养讲座",
     "entry": "信息门户 → 应用中心 → 素养讲座",
-    "evidence": "entry_seen",
-    "read": "账号可见讲座入口。可报名活动和出勤记录取决于服务开放范围。",
+    "evidence": "cli_read",
+    "read": "可查研究生院与教务处公开发布的讲座公告，按公告发布日期筛选。账号的报名和出勤记录待验证。",
+    "commands": ["seu-cli academic lectures"],
     "confirmation": "报名和参加由本人决定。",
-    "source": "https://i.seu.edu.cn/"
+    "source": "https://seugs.seu.edu.cn/29941/list.htm"
   },
   {
     "area": "academic",
@@ -245,7 +248,8 @@
     "name": "校盲评阅书",
     "entry": "数智东南 → 工作台 → 校盲评阅书",
     "evidence": "entry_seen",
-    "read": "客户端已打开自助打印入口。研究生院说明评阅结果全部返回后可查看，并可在数智东南下载盖章版评阅书。",
+    "read": "提供评阅结果查询和盖章版评阅书领取指引。研究生院说明评审结果全部返回后可查看，个人可领状态待验证。",
+    "commands": ["seu-cli academic blind-review"],
     "confirmation": "由论文作者核对并领取本人评阅书。",
     "source": "https://seugs.seu.edu.cn/2025/0624/c28877a534176/page.htm"
   },
