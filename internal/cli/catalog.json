@@ -473,5 +473,18 @@
       "seu-cli sports"
     ],
     "source": "https://dndxyyg.seu.edu.cn/yy-sys/pc/home"
+  },
+  {
+    "area": "academic",
+    "name": "本科评教",
+    "entry": "信息门户 → 应用中心 → 本科评教（pjxt.seu.edu.cn）",
+    "evidence": "entry_seen",
+    "read": "待我评教与历史评教记录为只读目标；直接打开应用深链会被 EMAP 拒绝（403），需要走门户签发的授权入口，授权入口正在接入。",
+    "confirmation": "评教填写与提交由本人在系统完成，CLI 不填、不提交。",
+    "prepare": "",
+    "commands": [
+      "seu-cli evaluation"
+    ],
+    "source": "https://pjxt.seu.edu.cn/pjfwapp/sys/wspjyyapp/*default/index.do"
   }
 ]
