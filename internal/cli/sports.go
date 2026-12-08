@@ -318,6 +318,7 @@ func addSports(root *cobra.Command, commands *registry) {
 		wantedResource := ""
 		switch {
 		case strings.TrimSpace(resource) != "":
+			// 两端空白在这里裁掉；服务端资源名自带的空白在脚本里两侧规范化后再匹配。
 			scope, wire, wantedResource = sportsScopeSlots, sportsWireSlots, strings.TrimSpace(resource)
 		case listResources:
 			scope, wire = sportsScopeResources, sportsWireResources
