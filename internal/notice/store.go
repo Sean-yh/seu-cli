@@ -90,13 +90,28 @@ func (s *Store) Save(current *state) error {
 	if err != nil {
 		return err
 	}
-	temporary := s.Path() + ".tmp"
-	if err := os.WriteFile(temporary, append(encoded, '\n'), 0o600); err != nil {
+	file, err := os.CreateTemp(s.dir, stateFileName+".*.tmp")
+	if err != nil {
+		return fmt.Errorf("创建临时通知状态: %w", err)
+	}
+	temporary := file.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(temporary)
+		}
+	}()
+	if _, err := file.Write(append(encoded, '\n')); err != nil {
+		_ = file.Close()
 		return fmt.Errorf("写入通知状态: %w", err)
+	}
+	if err := file.Close(); err != nil {
+		return fmt.Errorf("关闭通知状态: %w", err)
 	}
 	if err := os.Rename(temporary, s.Path()); err != nil {
 		return fmt.Errorf("替换通知状态: %w", err)
 	}
+	cleanup = false
 	return nil
 }
 

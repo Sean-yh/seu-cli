@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -116,13 +117,45 @@ func withSignOn(input object, signOn object) object {
 	return merged
 }
 
+func isExecutableFile(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	if runtime.GOOS == "windows" {
+		return true
+	}
+	return info.Mode().Perm()&0111 != 0
+}
+
 func browserExecutable() (string, error) {
+	if custom := strings.TrimSpace(os.Getenv("SEU_CLI_BROWSER")); custom != "" {
+		if isExecutableFile(custom) {
+			return custom, nil
+		}
+		return "", errors.New("SEU_CLI_BROWSER 指定的 ego-browser 不可用。")
+	}
 	if path, err := exec.LookPath("ego-browser"); err == nil {
 		return path, nil
 	}
+	name := "ego-browser"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	candidates := []string{}
 	if home, err := currentHomeDir(); err == nil {
-		path := filepath.Join(home, ".local", "bin", "ego-browser")
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
+		candidates = append(candidates, filepath.Join(home, ".local", "bin", name))
+	}
+	if runtime.GOOS == "windows" {
+		if localAppData := strings.TrimSpace(os.Getenv("LOCALAPPDATA")); localAppData != "" {
+			candidates = append(candidates,
+				filepath.Join(localAppData, "Programs", "ego-browser", name),
+				filepath.Join(localAppData, "ego-browser", name),
+			)
+		}
+	}
+	for _, path := range candidates {
+		if isExecutableFile(path) {
 			return path, nil
 		}
 	}
@@ -130,10 +163,13 @@ func browserExecutable() (string, error) {
 }
 
 func currentHomeDir() (string, error) {
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		return home, nil
+	}
 	if account, err := user.Current(); err == nil && account.HomeDir != "" {
 		return account.HomeDir, nil
 	}
-	return os.UserHomeDir()
+	return "", errors.New("无法确定当前用户主目录。")
 }
 
 func callBrowser(ctx context.Context, script string, input object, timeout time.Duration) (browserReply, error) {

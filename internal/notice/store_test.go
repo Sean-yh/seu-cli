@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -26,15 +27,19 @@ func TestStoreLoadMissingAndRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o600 {
-		t.Fatalf("state file must be owner-only: %v", info.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		if info.Mode().Perm() != 0o600 {
+			t.Fatalf("state file must be owner-only: %v", info.Mode().Perm())
+		}
 	}
 	directory, err := os.Stat(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if directory.Mode().Perm() != 0o700 {
-		t.Fatalf("state directory must be owner-only: %v", directory.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		if directory.Mode().Perm() != 0o700 {
+			t.Fatalf("state directory must be owner-only: %v", directory.Mode().Perm())
+		}
 	}
 	loaded, err := store.Load()
 	if err != nil {

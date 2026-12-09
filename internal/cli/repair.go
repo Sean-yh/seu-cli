@@ -82,7 +82,12 @@ func (f repairFlags) fields(prepare bool) (object, error) {
 func repairPhoto(path string) (string, error) {
 	unexpanded, expandable := strings.CutPrefix(path, "~")
 	if expandable {
-		name, rest, _ := strings.Cut(unexpanded, "/")
+		var name, rest string
+		if idx := strings.IndexAny(unexpanded, `/\`); idx >= 0 {
+			name, rest = unexpanded[:idx], unexpanded[idx+1:]
+		} else {
+			name = unexpanded
+		}
 		var home string
 		if name == "" {
 			dir, err := currentHomeDir()

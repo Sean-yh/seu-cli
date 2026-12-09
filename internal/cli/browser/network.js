@@ -94,16 +94,18 @@ function tableReady(spec) {
     const cells = [...row.querySelectorAll("td")];
     if (cells.length === spec.columns) continue;
     if (cells.length !== 1 || Number(cells[0].getAttribute("colspan")) !== spec.columns) return false;
-    if (cells[0].textContent.trim().replace(/\s+/g, " ") !== "没有找到匹配的记录") return false;
+    const emptyText = cells[0].textContent.trim().replace(/\s+/g, " ");
+    if (emptyText !== "没有找到匹配的记录" && emptyText !== "No matching records found") return false;
     markers++;
   }
   // A placeholder row must stand alone; mixed with data it is not a result.
   if (markers && body.length !== 1) return false;
-  // The line reads "显示第 1 到第 5 条记录，总共 12 条记录"; the 第 before the
-  // second number is required. An empty table renders literal null counters.
+  // The line reads "显示第 1 到第 5 条记录，总共 12 条记录" (or English bootstrap-table
+  // "Showing 1 to 5 of 12 rows"); an empty table renders literal null counters.
   const text = document.querySelector(".fixed-table-pagination .pagination-info")
     ?.textContent.trim().replace(/\s+/g, " ") ?? "";
-  const match = text.match(/^显示第 (null|\d+) 到第 (null|\d+) 条记录，总共 (null|\d+) 条记录$/);
+  const match = text.match(/^显示第 (null|\d+) 到第 (null|\d+) 条记录，总共 (null|\d+) 条记录$/)
+    || text.match(/^Showing (null|\d+) to (null|\d+) of (null|\d+) (?:rows|records)$/);
   if (!match) return false;
   const pagination = { total: match[3] === "null" ? null : Number(match[3]) };
   if (pagination.total === null || pagination.total === 0) return true;
@@ -126,17 +128,19 @@ function tableView(spec) {
   // any text but the empty marker, it is not a result.
   const placeholders = cells.filter(row => row.length !== spec.columns);
   if (placeholders.length) {
+    const emptyText = readText(placeholders[0][0]);
     const unique = cells.length === 1 && placeholders[0].length === 1
       && Number(placeholders[0][0].getAttribute("colspan")) === spec.columns
-      && readText(placeholders[0][0]) === "没有找到匹配的记录";
+      && (emptyText === "没有找到匹配的记录" || emptyText === "No matching records found");
     if (!unique) return { ready: false };
   }
   const marker = cells.length === 1 && cells[0].length === 1;
-  // The line reads "显示第 1 到第 5 条记录，总共 12 条记录"; the 第 before the
-  // second number is required. An empty table renders literal null counters and
+  // The line reads "显示第 1 到第 5 条记录，总共 12 条记录" (or English bootstrap-table
+  // "Showing 1 to 5 of 12 rows"); an empty table renders literal null counters and
   // has no active page. This function runs inside the page, so it is inline.
-  const match = readText(document.querySelector(".fixed-table-pagination .pagination-info"))
-    .match(/^显示第 (null|\d+) 到第 (null|\d+) 条记录，总共 (null|\d+) 条记录$/);
+  const infoText = readText(document.querySelector(".fixed-table-pagination .pagination-info"));
+  const match = infoText.match(/^显示第 (null|\d+) 到第 (null|\d+) 条记录，总共 (null|\d+) 条记录$/)
+    || infoText.match(/^Showing (null|\d+) to (null|\d+) of (null|\d+) (?:rows|records)$/);
   if (!match) return { ready: false };
   const count = value => (value === "null" ? null : Number(value));
   const from = count(match[1]);

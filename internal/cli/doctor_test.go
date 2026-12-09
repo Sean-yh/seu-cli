@@ -22,22 +22,6 @@ func TestDoctor(t *testing.T) {
 	const signedIn = `{"running":true,"accessibility_trusted":true,"session":"signed_in","account":"synthetic-user"}`
 	const visible = `{"running":true,"accessibility_trusted":true,"session":"signed_in","categories":["全部应用"]}`
 	const notRunning = `{"running":false,"accessibility_trusted":true,"session":"not_running"}`
-	const helper = `#!/bin/sh
-[ "$#" -eq 1 ] || exit 2
-printf '%s\n' '/synthetic/private/path' >&2
-case "$1" in
-  status)
-    printf '%s\n' "$DOCTOR_TEST_STATUS"
-    exit "$DOCTOR_TEST_STATUS_EXIT"
-    ;;
-  workbench)
-    [ -n "$DOCTOR_TEST_WORKBENCH" ] || exit 2
-    printf '%s\n' "$DOCTOR_TEST_WORKBENCH"
-    exit "$DOCTOR_TEST_WORKBENCH_EXIT"
-    ;;
-esac
-exit 2
-`
 	for _, tc := range []struct {
 		name                      string
 		noBrowser                 bool
@@ -100,12 +84,10 @@ exit 2
 			t.Setenv("DOCTOR_TEST_BROWSER_MARKER", browserMarker)
 			wantBrowser := "not_found"
 			if !tc.noBrowser {
-				driver := `#!/bin/sh
-printf 'invoked\n' > "$DOCTOR_TEST_BROWSER_MARKER"
-`
-				if err := os.WriteFile(filepath.Join(bin, "ego-browser"), []byte(driver), 0700); err != nil {
-					t.Fatal(err)
-				}
+				installStub(t, bin, "ego-browser", stubSpec{
+					Kind:    "exit",
+					Default: stubRule{TouchFile: browserMarker},
+				})
 				wantBrowser = "discoverable"
 			}
 			if tc.status != "" {
@@ -113,9 +95,7 @@ printf 'invoked\n' > "$DOCTOR_TEST_BROWSER_MARKER"
 				t.Setenv("DOCTOR_TEST_STATUS_EXIT", strconv.Itoa(tc.statusExit))
 				t.Setenv("DOCTOR_TEST_WORKBENCH", tc.workbench)
 				t.Setenv("DOCTOR_TEST_WORKBENCH_EXIT", strconv.Itoa(tc.workbenchExit))
-				if err := os.WriteFile(filepath.Join(bin, "seu-campus"), []byte(helper), 0700); err != nil {
-					t.Fatal(err)
-				}
+				installStub(t, bin, "seu-campus", stubSpec{Kind: "campus"})
 			}
 			report := doctor(context.Background(),
 				func() (string, error) { return exec.LookPath("ego-browser") },

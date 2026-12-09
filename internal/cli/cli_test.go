@@ -131,22 +131,59 @@ func TestSpendingTotals(t *testing.T) {
 
 func TestBrowserHandoff(t *testing.T) {
 	bin := t.TempDir()
-	driver := `#!/bin/sh
-IFS= read -r input
-cat > /dev/null
-case "$input" in
-  'const input = {"account":"card","resume":true,"space":8};')
-    printf '%s\n' 'driver diagnostic' 'SEU_CLI_RESULT {"state":"login_required","space":8}' >&2
-    ;;
-  *) exit 3 ;;
-esac
-`
-	if err := os.WriteFile(filepath.Join(bin, "ego-browser"), []byte(driver), 0700); err != nil {
-		t.Fatal(err)
-	}
+	installStub(t, bin, "ego-browser", stubSpec{
+		Kind: "browser",
+		Rules: []stubRule{
+			{
+				MatchLine: `const input = {"account":"card","resume":true,"space":8};`,
+				Stderr:    "driver diagnostic\nSEU_CLI_RESULT {\"state\":\"login_required\",\"space\":8}\n",
+			},
+		},
+		Default: stubRule{ExitCode: 3},
+	})
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	reply := readResult(t, 1, "balance", "card", "--space", "08", "--resume")
 	if reply["state"] != "login_required" || reply["space"] != float64(8) {
 		t.Fatal(reply)
+	}
+}
+
+func TestRepairPhotoExpandsHomeWithEitherSeparator(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	photo := filepath.Join(home, "photo.jpg")
+	if err := os.WriteFile(photo, []byte("jpg"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	want, err := filepath.EvalSymlinks(photo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{"~/photo.jpg", `~\photo.jpg`} {
+		got, err := repairPhoto(raw)
+		if err != nil {
+			t.Fatalf("repairPhoto(%q) failed: %v", raw, err)
+		}
+		if got != want {
+			t.Fatalf("repairPhoto(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}
+
+func TestBrowserExecutableHonorsOverride(t *testing.T) {
+	dir := t.TempDir()
+	fake := filepath.Join(dir, "custom-ego")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SEU_CLI_BROWSER", fake)
+	got, err := browserExecutable()
+	if err != nil || got != fake {
+		t.Fatalf("browserExecutable() = (%q, %v), want (%q, nil)", got, err, fake)
+	}
+	t.Setenv("SEU_CLI_BROWSER", filepath.Join(dir, "missing"))
+	if _, err := browserExecutable(); err == nil {
+		t.Fatal("missing SEU_CLI_BROWSER override must fail instead of falling back")
 	}
 }

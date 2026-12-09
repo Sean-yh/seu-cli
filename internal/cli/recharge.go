@@ -184,7 +184,7 @@ func addRecharge(root *cobra.Command, commands *registry) {
 		card := payload.Accounts.Card
 		balance, parseErr := strconv.ParseFloat(card.Amount, 64)
 		if reply.state() != "ok" || card.State != "ok" || parseErr != nil {
-			if newSpace {
+			if newSpace && reply.state() != "login_required" && card.State != "login_required" {
 				finishLookup(cmd.Context(), reply)
 			}
 			return reply.result("ok"), nil

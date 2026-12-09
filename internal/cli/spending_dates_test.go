@@ -146,16 +146,11 @@ func stubSpendingBrowser(t *testing.T) string {
 	t.Helper()
 	bin := t.TempDir()
 	input := filepath.Join(bin, "input")
-	const driver = `#!/bin/sh
-IFS= read -r input
-printf '%s\n' "$input" > "$SEU_SPENDING_TEST_INPUT"
-cat > /dev/null
-printf '%s\n' 'SEU_CLI_RESULT {"state":"ok","records":[]}'
-`
-	if err := os.WriteFile(filepath.Join(bin, "ego-browser"), []byte(driver), 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("SEU_SPENDING_TEST_INPUT", input)
+	installStub(t, bin, "ego-browser", stubSpec{
+		Kind:       "browser",
+		RecordFile: input,
+		Default:    stubRule{Reply: `{"state":"ok","records":[]}`},
+	})
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return input
 }
@@ -309,6 +304,50 @@ async function lookupTask() { return null; }
 			_ = json.Unmarshal(reply["reason"], &reason)
 			if reply.state() != "billing_unavailable" || reason != test.reason || string(reply["page"]) != "1" {
 				t.Fatal(string(reply["state"]), reason, string(reply["page"]))
+			}
+		})
+	}
+}
+
+func TestSpendingOnlyFinishesNewSpaces(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		newSpace   string
+		wantCalls  int
+		wantSpace  bool
+	}{
+		{"closes newly created space", "true", 2, false},
+		{"keeps reused space", "false", 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bin := t.TempDir()
+			calls := filepath.Join(bin, "calls")
+			installStub(t, bin, "ego-browser", stubSpec{
+				Kind:       "browser",
+				RecordFile: calls,
+				Append:     true,
+				Rules: []stubRule{
+					{ContainsLine: `"card_origin"`, Reply: `{"state":"ok","records":[],"space":8,"new_space":` + tc.newSpace + `}`},
+				},
+				Default: stubRule{Reply: `{"state":"finished"}`},
+			})
+			t.Setenv("PATH", bin)
+
+			reply := readResult(t, 0, "spending", "--days=1")
+			if _, leaked := reply["new_space"]; leaked {
+				t.Fatalf("new_space leaked: %v", reply)
+			}
+			_, hasSpace := reply["space"]
+			if hasSpace != tc.wantSpace {
+				t.Fatalf("space present = %v, want %v: %v", hasSpace, tc.wantSpace, reply)
+			}
+			raw, err := os.ReadFile(calls)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+			if len(lines) != tc.wantCalls {
+				t.Fatalf("browser calls = %d, want %d: %v", len(lines), tc.wantCalls, lines)
 			}
 		})
 	}

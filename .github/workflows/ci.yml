@@ -7,7 +7,11 @@ on:
 
 jobs:
   test:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -17,6 +21,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      # 嵌入式浏览器脚本的测试需要 node；go vet 与 go test 是发布前的唯一门禁。
+      # 嵌入式浏览器脚本的测试需要 node；go vet、go test 与跨端包装检查是发布前门禁。
       - run: go vet ./...
       - run: go test ./...
+      - run: node scripts/test-bin.mjs

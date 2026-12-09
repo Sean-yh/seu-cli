@@ -150,19 +150,15 @@ func stubRechargeBrowser(t *testing.T, reply string) string {
 	t.Helper()
 	bin := t.TempDir()
 	calls := filepath.Join(bin, "browser-input")
-	driver := `#!/bin/sh
-IFS= read -r input
-printf '%s\n' "$input" >> "$SEU_CLI_TEST_BROWSER_INPUT"
-/bin/cat > /dev/null
-case "$input" in
-  *'"command"'*) printf '%s\n' 'SEU_CLI_RESULT ` + reply + `' ;;
-  *) printf '%s\n' 'SEU_CLI_RESULT {"state":"finished"}' ;;
-esac
-`
-	if err := os.WriteFile(filepath.Join(bin, "ego-browser"), []byte(driver), 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("SEU_CLI_TEST_BROWSER_INPUT", calls)
+	installStub(t, bin, "ego-browser", stubSpec{
+		Kind:       "browser",
+		RecordFile: calls,
+		Append:     true,
+		Rules: []stubRule{
+			{ContainsLine: `"command"`, Reply: reply},
+		},
+		Default: stubRule{Reply: `{"state":"finished"}`},
+	})
 	t.Setenv("PATH", bin)
 	return calls
 }
@@ -255,5 +251,19 @@ func TestRechargeAlertReportsUnreadableBalance(t *testing.T) {
 	body := readResult(t, 1, "recharge", "alert", "--threshold", "20")
 	if body["state"] != "incomplete" {
 		t.Fatalf("读不到余额不能当成「余额充足」：%v", body)
+	}
+}
+
+func TestRechargeAlertKeepsNewSpaceWhenLoginRequired(t *testing.T) {
+	calls := stubRechargeBrowser(t, `{"state":"login_required","space":8,"new_space":true,"accounts":{"card":{"state":"login_required"}}}`)
+	body := readResult(t, 1, "recharge", "alert", "--threshold", "20")
+	if body["state"] != "login_required" || body["space"] != float64(8) {
+		t.Fatalf("需要登录时必须保留新建任务空间供用户登录和 --resume：%v", body)
+	}
+	if _, leaked := body["new_space"]; leaked {
+		t.Fatalf("new_space 不应透出：%v", body)
+	}
+	if inputs := readBrowserCalls(t, calls); len(inputs) != 1 {
+		t.Fatalf("需要登录时不能收掉空间：%v", inputs)
 	}
 }

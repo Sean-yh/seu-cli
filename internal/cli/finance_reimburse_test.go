@@ -1231,19 +1231,15 @@ func stubReimburseBrowser(t *testing.T, reply string) string {
 	t.Helper()
 	bin := t.TempDir()
 	calls := filepath.Join(bin, "browser-input")
-	driver := `#!/bin/sh
-IFS= read -r input
-printf '%s\n' "$input" >> "$SEU_CLI_TEST_BROWSER_INPUT"
-/bin/cat > /dev/null
-case "$input" in
-  *'"command"'*) printf '%s\n' 'SEU_CLI_RESULT ` + reply + `' ;;
-  *) printf '%s\n' 'SEU_CLI_RESULT {"state":"finished"}' ;;
-esac
-`
-	if err := os.WriteFile(filepath.Join(bin, "ego-browser"), []byte(driver), 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("SEU_CLI_TEST_BROWSER_INPUT", calls)
+	installStub(t, bin, "ego-browser", stubSpec{
+		Kind:       "browser",
+		RecordFile: calls,
+		Append:     true,
+		Rules: []stubRule{
+			{ContainsLine: `"command"`, Reply: reply},
+		},
+		Default: stubRule{Reply: `{"state":"finished"}`},
+	})
 	t.Setenv("PATH", bin)
 	return calls
 }

@@ -17,16 +17,12 @@ func stubSessionBrowser(t *testing.T) string {
 	t.Helper()
 	bin := t.TempDir()
 	calls := filepath.Join(bin, "browser-input")
-	const driver = `#!/bin/sh
-IFS= read -r input
-printf '%s\n' "$input" >> "$SEU_CLI_TEST_BROWSER_INPUT"
-/bin/cat > /dev/null
-printf '%s\n' 'SEU_CLI_RESULT {"state":"ok"}'
-`
-	if err := os.WriteFile(filepath.Join(bin, "ego-browser"), []byte(driver), 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("SEU_CLI_TEST_BROWSER_INPUT", calls)
+	installStub(t, bin, "ego-browser", stubSpec{
+		Kind:       "browser",
+		RecordFile: calls,
+		Append:     true,
+		Default:    stubRule{Reply: `{"state":"ok"}`},
+	})
 	t.Setenv("PATH", bin)
 	return calls
 }

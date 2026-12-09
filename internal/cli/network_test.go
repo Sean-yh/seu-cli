@@ -634,16 +634,12 @@ func stubNetworkBrowser(t *testing.T, reply string) string {
 	t.Helper()
 	bin := t.TempDir()
 	calls := filepath.Join(bin, "browser-input")
-	driver := `#!/bin/sh
-IFS= read -r input
-printf '%s\n' "$input" >> "$SEU_CLI_TEST_BROWSER_INPUT"
-/bin/cat > /dev/null
-printf '%s\n' 'SEU_CLI_RESULT ` + reply + `'
-`
-	if err := os.WriteFile(filepath.Join(bin, "ego-browser"), []byte(driver), 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("SEU_CLI_TEST_BROWSER_INPUT", calls)
+	installStub(t, bin, "ego-browser", stubSpec{
+		Kind:       "browser",
+		RecordFile: calls,
+		Append:     true,
+		Default:    stubRule{Reply: reply},
+	})
 	t.Setenv("PATH", bin)
 	return calls
 }
@@ -765,5 +761,49 @@ func TestNetworkSchema(t *testing.T) {
 	if summary["state"] != "ok" || summary["effect"] != "read" ||
 		len(command) != 2 || command[0] != "network" || command[1] != "summary" {
 		t.Fatal(summary)
+	}
+}
+
+func TestNetworkEnglishTablePaginationAndEmptyMarker(t *testing.T) {
+	filled := networkScript(t, `
+const spec = networkSpecs.topups;
+location = { origin: spec.origin, pathname: spec.path };
+document = tableDocument({
+  table: spec.table,
+  headers: spec.englishHeaders,
+  rows: [["2026-12-01 10:00:00", "50.00", "Online", "Web", ""]],
+  info: "Showing 1 to 1 of 1 rows",
+  active: 1,
+  control: "2026-01-01 - 2026-12-31",
+});
+console.log(JSON.stringify({ ready: tableReady(spec), result: shapeNetwork(tableView(spec), spec) }));
+`)
+	if filled["ready"] != true {
+		t.Fatalf("english pagination must be ready: %v", filled)
+	}
+	res := filled["result"].(map[string]any)
+	if res["state"] != "ok" || len(res["records"].([]any)) != 1 {
+		t.Fatalf("unexpected english table result: %v", res)
+	}
+
+	empty := networkScript(t, `
+const spec = networkSpecs.bills;
+location = { origin: spec.origin, pathname: spec.path };
+document = tableDocument({
+  table: spec.table,
+  headers: spec.englishHeaders,
+  rows: [[{ text: "No matching records found", colspan: spec.columns }]],
+  info: "Showing null to null of null rows",
+  active: null,
+  control: "2026",
+});
+console.log(JSON.stringify({ ready: tableReady(spec), result: shapeNetwork(tableView(spec), spec) }));
+`)
+	if empty["ready"] != true {
+		t.Fatalf("english empty marker must be ready: %v", empty)
+	}
+	emptyRes := empty["result"].(map[string]any)
+	if emptyRes["state"] != "ok" || len(emptyRes["records"].([]any)) != 0 {
+		t.Fatalf("unexpected english empty result: %v", emptyRes)
 	}
 }

@@ -62,7 +62,7 @@ type workbenchCatalog struct {
 }
 
 func campusExecutable() (string, error) {
-	if runtime.GOOS == "linux" {
+	if runtime.GOOS != "darwin" {
 		return "", errCampusUnsupported
 	}
 	if executable, err := os.Executable(); err == nil {
@@ -71,7 +71,7 @@ func campusExecutable() (string, error) {
 		}
 		// Prefer the helper installed with this CLI.
 		path := filepath.Join(filepath.Dir(executable), "seu-campus")
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
+		if isExecutableFile(path) {
 			return path, nil
 		}
 	}

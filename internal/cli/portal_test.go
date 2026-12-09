@@ -24,19 +24,11 @@ func stubPortalBrowser(t *testing.T, reply string) string {
 	t.Helper()
 	bin := t.TempDir()
 	calls := filepath.Join(bin, "browser-input")
-	driver := "#!/bin/sh\n" +
-		"IFS= read -r input\n" +
-		"printf '%s\\n' \"$input\" > \"$SEU_CLI_TEST_PORTAL_INPUT\"\n" +
-		"/bin/cat > /dev/null\n" +
-		"printf 'SEU_CLI_RESULT %s\\n' \"$(/bin/cat \"$SEU_CLI_TEST_PORTAL_REPLY\")\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "ego-browser"), []byte(driver), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(bin, "reply"), []byte(reply), 0600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("SEU_CLI_TEST_PORTAL_INPUT", calls)
-	t.Setenv("SEU_CLI_TEST_PORTAL_REPLY", filepath.Join(bin, "reply"))
+	installStub(t, bin, "ego-browser", stubSpec{
+		Kind:       "browser",
+		RecordFile: calls,
+		Default:    stubRule{Reply: reply},
+	})
 	t.Setenv("PATH", bin)
 	return calls
 }

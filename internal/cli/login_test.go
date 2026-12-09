@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -21,16 +22,12 @@ func stubLoginBrowser(t *testing.T, reply string) string {
 	t.Helper()
 	bin := t.TempDir()
 	calls := filepath.Join(bin, "browser-input")
-	driver := `#!/bin/sh
-IFS= read -r input
-printf '%s\n' "$input" >> "$SEU_CLI_TEST_BROWSER_INPUT"
-/bin/cat > /dev/null
-if [ -n "$SEU_CLI_TEST_BROWSER_REPLY" ]; then printf '%s\n' "$SEU_CLI_TEST_BROWSER_REPLY"; fi
-`
-	if err := os.WriteFile(filepath.Join(bin, "ego-browser"), []byte(driver), 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("SEU_CLI_TEST_BROWSER_INPUT", calls)
+	installStub(t, bin, "ego-browser", stubSpec{
+		Kind:       "browser",
+		RecordFile: calls,
+		Append:     true,
+		Default:    stubRule{RawLineEnv: "SEU_CLI_TEST_BROWSER_REPLY"},
+	})
 	t.Setenv("SEU_CLI_TEST_BROWSER_REPLY", reply)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv(keychainServiceEnvVar, "")
@@ -285,15 +282,12 @@ func TestDoctorCampusSession(t *testing.T) {
 			t.Setenv("PATH", bin)
 			findBrowser := func() (string, error) { return "", errors.New("没有找到 ego-browser。") }
 			if !test.noBrowser {
-				driver := `#!/bin/sh
-IFS= read -r input
-printf '%s\n' "$input" >> "$SEU_CLI_TEST_BROWSER_INPUT"
-/bin/cat > /dev/null
-printf '%s\n' "$SEU_CLI_TEST_BROWSER_REPLY"
-`
-				if err := os.WriteFile(filepath.Join(bin, "ego-browser"), []byte(driver), 0700); err != nil {
-					t.Fatal(err)
-				}
+				installStub(t, bin, "ego-browser", stubSpec{
+					Kind:       "browser",
+					RecordFile: calls,
+					Append:     true,
+					Default:    stubRule{RawLineEnv: "SEU_CLI_TEST_BROWSER_REPLY"},
+				})
 				findBrowser = func() (string, error) { return exec.LookPath("ego-browser") }
 			}
 			report := doctor(context.Background(), findBrowser,
@@ -533,23 +527,7 @@ func newScriptEnv(t *testing.T) scriptEnv {
 // 假 security：只在测试目录里，永远不碰真实钥匙串。
 func (env scriptEnv) withSecurity(t *testing.T) scriptEnv {
 	t.Helper()
-	body := `#!/bin/sh
-printf '%s\n' "$*" >> "$SEU_CLI_TEST_SECURITY_MARKER"
-if [ -n "$SEU_CLI_TEST_ENTRY_FAIL" ]; then exit 44; fi
-for arg in "$@"; do
-  if [ "$arg" = "-w" ]; then
-    if [ -n "$SEU_CLI_TEST_PASSWORD_FAIL" ]; then exit 44; fi
-    printf '%s\n' "$SEU_CLI_TEST_PASSWORD"
-    exit 0
-  fi
-done
-printf '%s\n' 'keychain: "/synthetic/login.keychain-db"'
-printf '%s\n' "\"acct\"<blob>=\"$SEU_CLI_TEST_ACCOUNT\""
-exit 0
-`
-	if err := os.WriteFile(filepath.Join(env.dir, "security"), []byte(body), 0700); err != nil {
-		t.Fatal(err)
-	}
+	installStub(t, env.dir, "security", stubSpec{Kind: "security"})
 	return env
 }
 
@@ -592,6 +570,13 @@ func runLoginScript(t *testing.T, env scriptEnv, input, scenario object) scriptR
 		"SEU_CLI_TEST_PASSWORD=" + env.env["password"],
 		"SEU_CLI_TEST_PASSWORD_FAIL=" + env.env["password_fail"],
 		"SEU_CLI_TEST_ENTRY_FAIL=" + env.env["entry_fail"],
+	}
+	if runtime.GOOS == "windows" {
+		for _, key := range []string{"SystemRoot", "SYSTEMROOT", "PATHEXT"} {
+			if val := os.Getenv(key); val != "" {
+				cmd.Env = append(cmd.Env, key+"="+val)
+			}
+		}
 	}
 	var output bytes.Buffer
 	cmd.Stdout = &output

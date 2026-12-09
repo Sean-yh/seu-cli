@@ -7,17 +7,16 @@ const cp = await import("node:child_process");
 const emit = value => console.log("SEU_LOGIN_RESULT " + JSON.stringify(value));
 
 function keychain(service) {
-  const quoted = JSON.stringify(service);
   let raw = "";
   try {
-    raw = cp.execSync("security find-generic-password -s " + quoted, { encoding: "utf8" });
+    raw = cp.execFileSync("security", ["find-generic-password", "-s", String(service)], { encoding: "utf8" });
   } catch (error) {
     return { state: "credential_missing" };
   }
   const account = raw.match(/"acct"<blob>="([^"]*)"/);
   let password = "";
   try {
-    password = cp.execSync("security find-generic-password -s " + quoted + " -w", { encoding: "utf8" }).trim();
+    password = cp.execFileSync("security", ["find-generic-password", "-s", String(service), "-w"], { encoding: "utf8" }).trim();
   } catch (error) {
     return { state: "credential_unreadable" };
   }
@@ -58,8 +57,9 @@ if (!tabs.length) {
 const page = task.page(tabs[0].label);
 
 const loggedIn = () => {
-  if (location.hostname === "auth.seu.edu.cn") return false;
-  if (!location.hostname.endsWith("seu.edu.cn")) return false;
+  const blocked = ["auth.seu.edu.cn", "newids.seu.edu.cn", "ids.seu.edu.cn", "vpn.seu.edu.cn"];
+  if (blocked.includes(location.hostname)) return false;
+  if (location.hostname !== "seu.edu.cn" && !location.hostname.endsWith(".seu.edu.cn")) return false;
   return !document.querySelector('input[type="password"]');
 };
 
