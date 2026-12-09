@@ -1,0 +1,85 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish_npm:
+        description: 'Publish main and platform packages to npm'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # macOS runner 可一次性交叉编译 6 个 Go 目标 + 2 个 macOS Swift seu-campus 二进制。
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Check tag matches package.json version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          pkg_version=$(node -p "require('./package.json').version")
+          tag_version="${GITHUB_REF_NAME#v}"
+          if [ "$pkg_version" != "$tag_version" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $pkg_version" >&2
+            exit 1
+          fi
+
+      - name: Verify packaging metadata and bin wrapper
+        run: node scripts/test-bin.mjs
+
+      - name: Build all platform binaries and npm packages
+        run: npm run pack:release
+
+      - name: Smoke test built CLI binary
+        run: |
+          node bin/seu-cli.cjs --version
+          node bin/seu-cli.cjs list >/dev/null
+
+      - name: Publish npm packages (platform sub-packages first, then main package)
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "NPM_TOKEN secret is not configured; skipping npm publish."
+            exit 0
+          fi
+          for tgz in dist/npm/anbc_17-seu-cli-*.tgz; do
+            case "$tgz" in
+              dist/npm/anbc_17-seu-cli-[0-9]*.tgz) continue ;;
+            esac
+            npm publish "$tgz" --access public
+          done
+          for tgz in dist/npm/anbc_17-seu-cli-[0-9]*.tgz; do
+            npm publish "$tgz" --access public
+          done
+
+      - name: Create or update GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            dist/release/* \
+            dist/npm/*.tgz \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes || \
+          gh release upload "$GITHUB_REF_NAME" \
+            dist/release/* \
+            dist/npm/*.tgz \
+            --clobber

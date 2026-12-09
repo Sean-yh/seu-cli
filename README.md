@@ -4,13 +4,13 @@
 
 # seu-cli
 
-**东南大学校园服务命令行工具（macOS、Linux）· 为师生与 AI Agent 打造的只读优先 JSON 接口**
+**东南大学校园服务命令行工具（macOS、Linux、Windows）· 为师生与 AI Agent 打造的只读优先 JSON 接口**
 
 <p>
   <a href="https://www.npmjs.com/package/@anbc_17/seu-cli"><img src="https://img.shields.io/npm/v/@anbc_17/seu-cli?color=136847&label=npm" alt="npm version" /></a>
   <a href="https://github.com/xiaoan17/seu-cli/releases/latest"><img src="https://img.shields.io/github/v/release/xiaoan17/seu-cli?color=0E4A33&label=release" alt="GitHub Release" /></a>
   <a href="https://github.com/xiaoan17/seu-cli/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/xiaoan17/seu-cli/ci.yml?branch=main&label=CI" alt="CI" /></a>
-  <img src="https://img.shields.io/badge/platform-macOS%20arm64%20%7C%20x64-11211B" alt="macOS arm64 and x64" />
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-11211B" alt="macOS, Linux, and Windows" />
   <img src="https://img.shields.io/badge/node-%3E%3D18-1D8A5E" alt="Node.js 18+" />
   <img src="https://img.shields.io/badge/safety-Read--Only%20First-D4A143" alt="Read-Only First" />
 </p>
@@ -30,15 +30,15 @@
 
 ## 安装与快速开始
 
-### macOS npm 包
+### npm 全局安装（macOS / Linux / Windows）
 
-需要 **macOS（Apple Silicon / Intel）** 与 **Node.js 18+**，安装后提供 `seu-cli` 与 `seu-campus` 两条命令。
+需要 **Node.js 18+**，支持 **macOS / Linux / Windows（arm64 与 x64）**。安装主包时会通过 `optionalDependencies` 自动按平台拉取对应原生二进制（约 4 MB）；macOS 额外附带 `seu-campus` 实时工作台辅助程序。
 
 ```bash
 npm install -g @anbc_17/seu-cli
 ```
 
-> 离线安装与 SHA-256 校验见 [GitHub Release v0.11.0](https://github.com/xiaoan17/seu-cli/releases/tag/v0.11.0)；若曾装过旧包名 `seu-cli`，先执行 `npm uninstall -g seu-cli`。
+> 离线安装、无 Node.js 独立单文件与 SHA-256 校验见 [GitHub Releases](https://github.com/xiaoan17/seu-cli/releases)；若曾装过旧包名 `seu-cli`，先执行 `npm uninstall -g seu-cli`。
 
 ```bash
 seu-cli doctor                               # 检查本机依赖与校园登录态
@@ -52,9 +52,9 @@ seu-cli notices digest --category 讲座        # 聚合全校公开讲座通知
 
 ---
 
-### Linux 单文件
+### 独立单文件（无 Node.js 环境）
 
-从源码构建需要 Go 1.23 或更新版本、Node.js 18+ 和 `sha256sum`。在仓库根目录运行以下命令。x86_64 主机使用 `amd64`，aarch64 主机将安装命令中的 `amd64` 换成 `arm64`。
+从源码构建 Linux 单文件需要 Go 1.23+、Node.js 18+ 和 `sha256sum`，也可直接运行 `npm run pack:release`（macOS 上）一次性产出全平台独立单文件与 `SHA256SUMS` 到 `dist/release/`：
 
 ```bash
 sh scripts/build-linux.sh
@@ -63,7 +63,7 @@ install -Dm755 dist/seu-cli-linux-amd64 "$HOME/.local/bin/seu-cli"
 "$HOME/.local/bin/seu-cli" doctor
 ```
 
-Linux 上的 `schema`、静态 `list`、`catalog`、`doctor` 和 `repair draft` 均可在无桌面环境运行，无需 Node.js、Swift 或浏览器。`list --live` 需要 macOS 工作台。校园网用量、账单和充值记录等网页查询继续使用 `ego-browser`。
+Linux 与 Windows 上的 `schema`、静态 `list`、`catalog`、`doctor`、`notices` 和 `repair draft` 均可在无桌面环境运行，无需 Node.js、Swift 或浏览器。`list --live`（`seu-campus`）与 `login --auto`（钥匙串自动登录）目前仅支持 macOS；网页类查询通过 `ego-browser` 运行，亦可用 `SEU_CLI_BROWSER` 指定可执行文件路径。
 
 ## 核心能力板块
 

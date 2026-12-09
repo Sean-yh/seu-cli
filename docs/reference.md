@@ -6,7 +6,7 @@
 
 ## 安装与离线校验
 
-需要 macOS（Apple Silicon 或 Intel）和 Node.js 18 或更新版本。安装后提供 `seu-cli` 和 `seu-campus` 两条命令。
+支持 macOS、Linux、Windows（`arm64` 与 `x64`），通过 npm 安装需要 Node.js 18 或更新版本。安装主包后会自动通过 `optionalDependencies` 拉取当前平台对应的原生二进制；macOS 额外提供 `seu-campus` 实时工作台辅助程序。
 
 此前全局安装过包名为 `seu-cli` 的旧版 GitHub 安装包时，先运行 `npm uninstall -g seu-cli`，再安装新包：
 
@@ -15,11 +15,10 @@ npm install -g @anbc_17/seu-cli
 seu-cli --version
 ```
 
-离线安装包可从 [GitHub Releases](https://github.com/xiaoan17/seu-cli/releases/tag/v0.11.0) 下载 `anbc_17-seu-cli-0.11.0.tgz` 与 `.sha256` 文件后安装：
+无 Node.js 的独立单文件与 `SHA256SUMS` 校验文件可从 [GitHub Releases](https://github.com/xiaoan17/seu-cli/releases/latest) 下载：
 
 ```bash
-shasum -a 256 -c anbc_17-seu-cli-0.11.0.tgz.sha256
-npm install -g ./anbc_17-seu-cli-0.11.0.tgz
+sha256sum -c SHA256SUMS --ignore-missing
 ```
 
 ---
@@ -308,14 +307,18 @@ seu-cli catalog --area academic
 
 ## 本地构建
 
-构建需要 macOS、Go 1.23+ 与 Apple Command Line Tools：
+交叉编译 6 端 Go 二进制需要 Go 1.23+ 与 Node.js 18+；若要同时编译 macOS 的 `seu-campus` 实时工作台辅助程序，需在 macOS 上安装 Apple Command Line Tools：
 
 ```bash
 npm test
 npm run pack:release
 ```
 
-产物写入 `dist/anbc_17-seu-cli-<版本>.tgz`，同时包含 Apple Silicon（`arm64`）与 Intel（`x64`）双架构二进制。提交样例时请使用虚构数据，个人诊断文件请放在 Git 忽略的 `exports/` 或 `local/` 内。
+产物分为两部分：
+- `dist/npm/`：主包 `@anbc_17/seu-cli` 与 6 个平台子包（`darwin` / `linux` / `win32` × `arm64` / `x64`）的 `.tgz`。
+- `dist/release/`：6 个平台的无 Node.js 独立单文件二进制与 `SHA256SUMS`。
+
+提交样例时请使用虚构数据，个人诊断文件请放在 Git 忽略的 `exports/` 或 `local/` 内。
 
 ---
 

@@ -1,30 +1,42 @@
 {
   "name": "@anbc_17/seu-cli",
-  "version": "0.11.0",
-  "description": "Southeast University campus services CLI for macOS",
+  "version": "0.12.0",
+  "description": "Southeast University campus services CLI (macOS, Linux, Windows)",
   "bin": {
     "seu-cli": "bin/seu-cli.cjs",
     "seu-campus": "bin/seu-campus.cjs"
   },
   "files": [
-    "bin/*.cjs",
-    "build/npm-native/"
+    "bin/*.cjs"
   ],
   "os": [
-    "darwin"
+    "darwin",
+    "linux",
+    "win32"
   ],
   "cpu": [
     "arm64",
     "x64"
   ],
+  "optionalDependencies": {
+    "@anbc_17/seu-cli-darwin-arm64": "0.12.0",
+    "@anbc_17/seu-cli-darwin-x64": "0.12.0",
+    "@anbc_17/seu-cli-linux-arm64": "0.12.0",
+    "@anbc_17/seu-cli-linux-x64": "0.12.0",
+    "@anbc_17/seu-cli-win32-arm64": "0.12.0",
+    "@anbc_17/seu-cli-win32-x64": "0.12.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=18"
   },
   "scripts": {
     "build": "node scripts/build-npm.mjs",
-    "test": "go test ./...",
-    "prepack": "npm run build",
-    "pack:release": "mkdir -p dist && npm pack --pack-destination dist"
+    "test": "go test ./... && node scripts/test-bin.mjs",
+    "prepack": "node scripts/build-npm.mjs --check-sync",
+    "pack:release": "node scripts/build-npm.mjs --pack"
   },
   "repository": {
     "type": "git",
