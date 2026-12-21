@@ -73,9 +73,11 @@
 
 ## 校园网凭据
 
-- `network login` 的 `authentication` 是 `campus_network_credentials`。没有已保存凭据时，命令要求交互终端，在 stderr 提示输入账号和密码。
+- `network login` 的 `authentication` 是 `campus_network_credentials`。没有已保存凭据时，命令要求交互终端，在 stderr 提示输入账号和密码，并询问是否保存凭据。
+- **Agent 不要代跑**：没有已保存凭据时，不要让用户在聊天里提供口令，也不要在 Agent 沙箱里执行 `network login`。先 `network status` / `network doctor` 看 `gateway` / `internet`，再让用户在本机终端跑完整登录流程。
 - 不要把校园网账号或密码发到对话里，也不要代填。
 - 用户可选择在登录成功后保存凭据，供 `network service` 后台重连。Linux/macOS 使用属主校验且权限为 `0600` 的本地文件，Windows 使用当前用户 DPAPI。
+- 网关已经在线时，登录可能直接成功但不会用本次输入更新凭据（`credentials_saved: false`）；stderr 会提示先注销再重新登录以更新。
 - 更新凭据：先 `network service stop` 和 `network logout`，再 `network login --prompt-credentials`。
 - `network summary` / `bills` / `topups` 仍走浏览器统一认证，与网关登录是两套会话。
 

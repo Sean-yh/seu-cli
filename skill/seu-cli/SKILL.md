@@ -65,14 +65,14 @@ description: "用本机 seu-cli 查询东南大学校园服务：校园卡余额
 - `login_required`：让用户在已打开的 Ego Lite 空间完成校园登录，然后**保留原命令和参数**加 `--space <结果里的 space> --resume` 重跑。
 - `login_pending`、`resume_required`：同理，细节见 `references/login.md`。
 - 不要替用户填账号、密码或验证码。`seu-cli login --auto` 只用 macOS 钥匙串里的凭据；遇到 `captcha_required` 或 `bad_credentials` 就停下交给用户，不要重试。
-- 校园网网关登录用 `seu-cli network login`，不走浏览器任务空间；细节见 `references/login.md`。
+- 校园网走两套会话：门户账务用浏览器 `--space` / `--resume`；网关登录用 `network login`（细节见 `references/login.md`）。连不上时先 `network status` / `network doctor`，没有已保存凭据时**不要代跑** `network login`，让用户在本机终端完成。
 
 ## 边界
 
 - 查询命令只读。会改本机或网关状态的命令要先看 `seu-cli schema` 的 `effect`：`notices sync` 只写本机通知状态；`repair prepare` 只填草稿不提交；`recharge open` 只打开并预填充值页；`network login` / `logout` 改网关会话，保存凭据和 `network service start|stop`、`network config auto-login on|off` 须由用户确认。`login` / `logout` / `repair open` 只影响浏览器任务空间，不改业务数据。
 - 报修：先 `repair draft` 预览，再 `repair prepare` 填表；**核对与提交必须由用户本人在服务页面完成**。
-- 充值：`recharge open` 最多预填金额和支付方式；**不要点提交、不要代付**。微信/支付宝跳转须由用户本人确认。
-- 校园网账号密码只在本机终端提示时由用户输入；不要索取、不要写进对话。首次 `network login` 需要交互终端，或此前已保存凭据。
+- 充值：`recharge open` 默认 `--method wechat`；**不要点提交、不要代付**。微信/支付宝跳转须由用户本人确认；除非用户明确要求，不要用 `--method bank`（圈存风险高）。
+- 校园网账号密码只在本机终端提示时由用户输入；不要索取、不要写进对话。没有已保存凭据时，不要替用户执行 `network login`。
 - 不支付、不开票、不退费、不预约、不取消、不签到、不报名、不评教、不选课、不改个人信息、不下载票据。
 - 不绕过统一身份认证、验证码或访问控制；不高频轮询，失败最多重试一次。
 - Cookie、会话、授权票据地址都是登录凭证：不要索取、回显、记录或转发。

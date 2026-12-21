@@ -56,8 +56,9 @@
 
 | state | 含义 | 处理 |
 | --- | --- | --- |
-| `page_ready` | 充值页已打开并预填 | 把页面交给用户核对和支付，不要代提交 |
-| `below_threshold` | 校园卡余额低于给定阈值 | 按结果里的 `recharge_command` 提示用户，不要自行扣款 |
+| `page_ready` | 充值页已打开并预填 | 退出码 `0`。把页面交给用户核对和支付，不要代提交 |
+| `below_threshold` | 校园卡余额低于给定阈值（`recharge alert`） | 退出码仍是 `0`，不要当成「命令失败」；看 `below_threshold: true` 和 `recharge_command`，不要自行扣款 |
+| `method_unavailable` / `amount_over_limit` / `recharge_unverified` | 充值页方式不可用、超限或回执含支付票据 | 退出码 `1`；如实报告，不要重试代付 |
 | `route_unverified` | `network doctor` 选不出可用校园网路由 | 看 `message`；必要时让用户指定 `--interface` |
 | `error`（`network login`） | 网关登录失败，或当前没有交互终端且没有已保存凭据 | 让用户在本机终端重跑；不要在对话里收集口令 |
 

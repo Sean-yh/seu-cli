@@ -101,8 +101,8 @@ seu-cli schema notices fetch   # 子命令路径同样适用
 
 **`recharge open`**
 
-- `--method`：`wechat`、`alipay`、`bank`、`wallet`、`ecny`，缺省微信。
-- `--amount`：预填金额（元），最多两位小数。
+- `--method`：`wechat`、`alipay`、`wallet`、`ecny`，缺省 `wechat`。`bank`（银行卡圈存）只在用户**明确要求**时使用：页面绑卡后可能一点就扣款，命令只预填、不提交，仍建议用户本人操作。
+- `--amount`：预填金额（元），最多两位小数；超过单笔限额会在参数校验或页面侧失败（`amount_over_limit` 等）。
 
 **`recharge alert`**
 
@@ -112,6 +112,8 @@ seu-cli schema notices fetch   # 子命令路径同样适用
 
 - `--interface`：操作系统网卡名称。登录、注销和网关状态按所选网卡的源 IPv4 复核。
 - `login --prompt-credentials`：重新输入账号密码以更新已保存凭据。更新前先停后台重连并注销当前会话。
+- **Agent 不要用对话代跑 `network login`**：没有已保存凭据时，命令要交互终端输入账号密码，并在 stderr 问是否保存 `[y/N]`。应先 `network status` / `network doctor` 诊断，再让用户在本机终端执行登录；口令不要写进对话。
+- 网关本已在线时，本次输入可能不会被验证保存（`credentials_saved: false`）；要更新凭据须先 `network logout` 再 `network login --prompt-credentials`。
 
 **`evaluation` / `activities` / `grades` / `academic` / `portal` / `balance` / `network summary|bills|topups` / `library loans`**
 

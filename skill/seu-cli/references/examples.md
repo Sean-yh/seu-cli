@@ -8,9 +8,9 @@
 | 「最近一周吃饭花了多少」 | `seu-cli spending --days 7` | 餐饮按商户名称识别；指定区间用 `--from/--to` |
 | 「上个月校园卡消费」 | `seu-cli spending --from 2026-01-01 --to 2026-01-31` | 起止必须成对 |
 | 「校园卡怎么充 / 余额是不是太低了」 | `seu-cli recharge status` 或 `recharge alert --threshold 20` | 只探测、不扣款；要预填再 `recharge open` |
-| 「帮我打开充值页」 | `seu-cli recharge open --method wechat --amount 100` | 只预填；提交和支付由用户本人完成 |
+| 「帮我打开充值页」 | `seu-cli recharge open --method wechat --amount 100` | 默认微信；不要主动用 `bank`；提交和支付由用户本人完成 |
 | 「网费还剩多少、用了多少流量」 | `seu-cli network summary` | 月账单 `network bills`，充值记录 `network topups` |
-| 「校园网连不上」 | `seu-cli network status`，必要时 `network doctor` | 未登录再用 `network login`；账号密码由用户在本机终端输入 |
+| 「校园网连不上」 | `seu-cli network status`，必要时 `network doctor` | 需要登录时让用户在本机终端跑 `network login`；Agent 不要代填账号密码 |
 | 「我的报修修好了吗」 | `seu-cli repair history --status 办理中` | 默认查「待受理」第 1 页；详情用 `repair detail CODE` 并沿用状态与页码 |
 | 「帮我报个修」 | `seu-cli repair schema` → `repair draft` → `repair prepare` | 填好后交用户核对并提交，**不要自己提交** |
 | 「今天有什么课」 | `seu-cli academic timetable` | 研究生课表 |
