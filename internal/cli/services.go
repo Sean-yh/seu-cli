@@ -27,7 +27,7 @@ type integration struct {
 var integrations = []integration{
 	{"校园卡", "https://i.seu.edu.cn/", []string{"seu-cli balance card", "seu-cli spending"}, "查询校园卡余额和个人消费明细。"},
 	{"校园卡充值", "https://vcard-app.seu.edu.cn/plat/shouyeUser", []string{"seu-cli recharge status", "seu-cli recharge open", "seu-cli recharge alert"}, "检查充值入口、预填充值页和查询低余额状态。"},
-	{"网络服务", "https://selfservice.seu.edu.cn/Self/", []string{"seu-cli balance network", "seu-cli network summary", "seu-cli network bills", "seu-cli network topups"}, "查询校园网余额、流量、账单和充值记录。"},
+	{"网络服务", "https://selfservice.seu.edu.cn/Self/", []string{"seu-cli balance network", "seu-cli network summary", "seu-cli network bills", "seu-cli network topups", "seu-cli network login", "seu-cli network logout", "seu-cli network status", "seu-cli network doctor", "seu-cli network service start", "seu-cli network service stop", "seu-cli network service status", "seu-cli network config auto-login"}, "查询校园网余额、流量、账单和充值记录；也可登录或注销网关、诊断连通性，并管理后台自动重连。"},
 	{"报修咨询服务", repairPortal, []string{"seu-cli repair schema", "seu-cli repair draft", "seu-cli repair open", "seu-cli repair prepare", "seu-cli repair history", "seu-cli repair detail"}, "查询本人报修记录，可准备表单，由本人提交。"},
 	{"信息门户应用中心", portalHomeURL, []string{"seu-cli portal apps"}, "查询门户当前可见的一批应用。"},
 	{"待办中心", "https://todo.seu.edu.cn/h5/pages/my/TodoList", []string{"seu-cli portal tasks", "seu-cli portal application"}, "查询本人待办和申请列表及可核验的申请进度。"},

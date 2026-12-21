@@ -83,7 +83,7 @@ Linux 无桌面环境安装 Chromium、`ego-browser` 兼容 host、SSH 登录转
 | **教务 & 研究生** | `grades` · `academic timetable \| exams \| lectures \| certificate-types` · `evaluation` | 研究生成绩与学分汇总、课表考试、可选证明、讲座公告与本科评教状态 |
 | **教室 & 场馆** | `classrooms --campus 九龙湖` · `sports --resources` · `activities` | 校区/楼宇简称查教室占用、场馆预约与时段查询、第二课堂学时 |
 | **财务 & 科研经费** | `finance bills \| invoices` · `finance reimbursements \| remuneration \| projects` | 缴费欠费与电子票据、在办/历史报销单、酬金发放与经费负责人余额 |
-| **校园网 · 报修 · 图书** | `network summary \| bills` · `repair history \| prepare` · `library loans \| rooms` | 网费流量账单、报修追踪与表单预填（交本人提交）、图书在借与研修间时段 |
+| **校园网 · 报修 · 图书** | `network summary \| bills \| topups \| login \| status` · `repair history \| prepare` · `library loans \| rooms` | 网费流量账单、网关登录与连通性诊断、报修追踪与表单预填（交本人提交）、图书在借与研修间时段 |
 | **公开通知 & 门户** | `notices digest \| sync` · `portal apps \| tasks` · `campus calendar \| shuttle` | 免登录聚合全校多部门公告讲座、门户待办申请、校历与接驳车入口 |
 
 ---
@@ -98,7 +98,7 @@ Linux 无桌面环境安装 Chromium、`ego-browser` 兼容 host、SSH 登录转
 1. 确认系统是 macOS / Linux / Windows 且 Node.js >= 18，未安装时运行 npm install -g @anbc_17/seu-cli。
 2. 先运行 seu-cli doctor 和 seu-cli list，调用具体命令前用 seu-cli schema <命令> 确认参数与影响。
 3. 若业务命令返回 login_required，停下让我完成校园登录，随后带 --space <space> --resume 继续。
-4. 仅依据命令返回的 JSON 汇报结论或具体阻塞状态；充值与报修仅预填，提交交由我本人完成。
+4. 仅依据命令返回的 JSON 汇报结论或具体阻塞状态；充值与报修仅预填，提交交由我本人完成。校园网登录若需要输入账号密码，停下来让我在本机终端完成，不要把口令写进对话。
 
 我的任务是查最近 7 天的校园卡消费，告诉我总额和消费金额最高的三个商户。
 ```
@@ -107,7 +107,7 @@ Linux 无桌面环境安装 Chromium、`ego-browser` 兼容 host、SSH 登录转
 
 ## 安全与隐私边界
 
-- **只读优先，绝不越权**：所有查询不点提交、不改筛选；充值（`recharge open`）与报修（`repair prepare`）仅做到预填，最终扣款与提交强制交回本人。
+- **只读优先，绝不越权**：所有查询不点提交、不改筛选；充值（`recharge open`）与报修（`repair prepare`）仅做到预填，最终扣款与提交强制交回本人。校园网 `network login` / `logout` 会改网关会话，保存凭据和启动后台重连须由本人确认。
 - **隐私与票据硬守卫**：自动剥离借用人、手机号、邮箱、事由等无关字段；认证票据与支付跳转链一旦泄漏进回执，Go 侧直接判 `*_unverified` 拦截。
 - **绝不把报错当「无数据」**：仅服务端明确声明为空才返回空；遇到页面变动、分页异常或停在 VPN 网关（`vpn_gateway` / `campus_only`）均输出可定位诊断码。
 - **凭据按用途保护**：统一认证自动登录只使用 macOS 钥匙串。校园网后台重连凭据仅在用户明确选择保存后持久化，Linux/macOS 使用仅当前用户可读写的文件，Windows 使用当前用户 DPAPI；口令不会进入 stdout 或日志。
