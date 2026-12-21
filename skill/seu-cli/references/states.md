@@ -16,6 +16,7 @@
 | --- | --- | --- |
 | `ok` | 成功 | 解读结果 |
 | `login_required` | 停在登录页 | 用户在已打开的空间完成登录，保留原命令与参数加 `--space <space> --resume` 重跑；或先跑 `seu-cli login` |
+| `login_required` + `reason: vpn_gateway` | 当前网络停在学校 VPN 网关 | 连上校园网或 VPN 后重跑 |
 | `login_pending` | 空间已交回给用户，等其登录 | 用户登录后加 `--resume` 继续 |
 | `resume_required` | 空间归用户所有 | 用户确认后加 `--resume` 接管 |
 | `credential_missing` / `credential_unreadable` | 钥匙串里没有或读不到凭据 | 让用户在本机终端按 README 写入或更新凭据 |
@@ -46,9 +47,23 @@
 | `ok` | 抓取成功 |
 | `http_error` / `network_error` / `timeout` | 请求层失败 |
 | `parse_empty` | 页面结构变了或内容由脚本渲染，**不是**「今天没有通知」 |
+| `campus_only` | 该源仅限校内网或 VPN 访问 | 连上校园网或 VPN 后重跑 |
 | `bad_source` | 源登记有问题 |
 
 另有三个计数用来区分「真的没通知」和「解析没抓到」：`undated_dropped`（有标题没日期）、`title_rejected`（标题长度不合规或形如电话、邮箱）、`future_dropped`（日期落在未来）。顶层 `state` 为 `partial` 时部分源失败，`errors` 列出失败源。
+
+## 充值与校园网
+
+| state | 含义 | 处理 |
+| --- | --- | --- |
+| `page_ready` | 充值页已打开并预填 | 把页面交给用户核对和支付，不要代提交 |
+| `below_threshold` | 校园卡余额低于给定阈值 | 按结果里的 `recharge_command` 提示用户，不要自行扣款 |
+| `route_unverified` | `network doctor` 选不出可用校园网路由 | 看 `message`；必要时让用户指定 `--interface` |
+| `error`（`network login`） | 网关登录失败，或当前没有交互终端且没有已保存凭据 | 让用户在本机终端重跑；不要在对话里收集口令 |
+
+`network status` 成功时 `state` 仍为 `ok`，是否在线看 `gateway`（`online` / `offline`）和 `internet`。网关离线不是「没有数据」。
+
+`service_unavailable`（`classrooms`）和 `loans_entry_missing`（`library loans`）通常表示校外网络或页面没出来，连上校园网或 VPN 后重跑。
 
 ## 重试策略
 

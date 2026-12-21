@@ -8,8 +8,8 @@ seu-cli schema spending        # 某条命令的完整参数
 seu-cli schema notices fetch   # 子命令路径同样适用
 ```
 
-`authentication` 取值：`none`、`browser_session`、`desktop_session_for_live`。
-`effect` 取值：`read`、`preview`、`prepare_draft`、`open_form`、`start_browser_session`、`end_browser_session`、`write_local_state`。
+`authentication` 取值：`none`、`browser_session`、`desktop_session_for_live`、`campus_network_credentials`。
+`effect` 取值：`read`、`preview`、`prepare_draft`、`open_form`、`start_browser_session`、`end_browser_session`、`write_local_state`、`write`。
 
 ## 路由全表
 
@@ -24,7 +24,14 @@ seu-cli schema notices fetch   # 子命令路径同样适用
 | 登录 | `logout` | 无 | 收掉登录空间；用户空间需 `--force` |
 | 校园卡 | `balance [all\|network\|card]` | 浏览器会话 | 校园卡与网费余额 |
 | 校园卡 | `spending` | 浏览器会话 | 逐笔流水，按天与商户汇总 |
-| 校园网 | `network summary` / `bills` / `topups` | 浏览器会话 | 用量、月账单、充值 |
+| 校园卡 | `recharge status` / `alert` | 浏览器会话 | 充值页支付方式与单笔限额；余额是否低于阈值 |
+| 校园卡 | `recharge open` | 浏览器会话 | 打开并预填充值页，不创建订单、不扣款 |
+| 校园网 | `network summary` / `bills` / `topups` | 浏览器会话 | 用量、月账单、充值记录 |
+| 校园网 | `network status` / `doctor` | 无 | 网关与互联网连通性；指定网卡诊断 |
+| 校园网 | `network login` | 校园网凭据 | 登录网关；可选择保存凭据供后台重连 |
+| 校园网 | `network logout` | 无 | 注销指定网卡的网关会话 |
+| 校园网 | `network service start` / `stop` / `status` | 无 | 后台自动重连服务 |
+| 校园网 | `network config auto-login [on\|off]` | 无 | 读取或修改后台自动重连偏好 |
 | 报修 | `repair history` / `detail CODE` | 浏览器会话 | 我的诉求列表与详情 |
 | 报修 | `repair schema` | 无 | 表单字段 |
 | 报修 | `repair draft` | 无 | 校验并打印草稿（预览） |
@@ -92,7 +99,21 @@ seu-cli schema notices fetch   # 子命令路径同样适用
 
 - `--page`、`--page-size`、`--search`、`--from` / `--to`（成对）、`--due-detail`、`--history`。
 
-**`evaluation` / `activities` / `grades` / `academic` / `portal` / `balance` / `network` / `library loans`**
+**`recharge open`**
+
+- `--method`：`wechat`、`alipay`、`bank`、`wallet`、`ecny`，缺省微信。
+- `--amount`：预填金额（元），最多两位小数。
+
+**`recharge alert`**
+
+- `--threshold`：必填，余额低于该值时返回 `below_threshold`。
+
+**`network login` / `logout` / `status` / `doctor`**
+
+- `--interface`：操作系统网卡名称。登录、注销和网关状态按所选网卡的源 IPv4 复核。
+- `login --prompt-credentials`：重新输入账号密码以更新已保存凭据。更新前先停后台重连并注销当前会话。
+
+**`evaluation` / `activities` / `grades` / `academic` / `portal` / `balance` / `network summary|bills|topups` / `library loans`**
 
 无必填参数；具体可选参数查 `seu-cli schema <命令路径>`。
 

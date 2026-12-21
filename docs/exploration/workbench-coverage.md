@@ -13,7 +13,7 @@
 | 报修咨询服务 | `repair history`、`repair detail`、`repair draft`、`repair prepare` | 本人报修查询与表单准备，由本人提交 |
 | 东大校历 | `campus calendar` | 教务处公开校历及附件 |
 | 场馆预约 | `sports` | 体育场馆、时段和本人预约记录 |
-| 网络服务 | `network summary`、`network bills`、`network topups` | 校园网流量、余额、账单与充值记录 |
+| 网络服务 | `network summary`、`network bills`、`network topups`、`network login`、`network logout`、`network status`、`network doctor`、`network service`、`network config auto-login` | 校园网流量、余额、账单与充值记录；网关登录、注销、状态诊断与后台自动重连 |
 | 考试信息 | `academic exams` | 本人当前学期研究生考试安排 |
 | 成绩查询 | `grades` | 通过研究生教务页面查询本人可见的成绩，适用于研究生账号 |
 | 研修间预约 | `library rooms` | 区域、占用和空闲时段 |
@@ -25,7 +25,7 @@
 | 研究生证明 | `academic certificate-types` | 当前账号在证明类型弹窗中可选的类型 |
 | 素养讲座 | `academic lectures` | 教务处和研究生院的公开讲座公告 |
 
-`seu-cli list --live` 将这 18 个入口标为 `cli_available`。接驳车、学位进度、校盲评阅书提供入口指引。其余 15 项可通过相应命令查询数据。
+`seu-cli list --live` 将这 18 个入口标为 `cli_available`。接驳车、学位进度、校盲评阅书提供入口指引。其余 15 项可通过相应命令查询数据。网络服务除门户账务查询外，还包含网关登录、注销、状态诊断与后台自动重连。
 
 ## 其余 34 个入口
 

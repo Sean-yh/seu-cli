@@ -1,6 +1,6 @@
 ---
 name: seu-cli
-description: "用本机 seu-cli 只读查询东南大学校园服务：校园卡余额与消费、网费、报修进度、研究生课表/考试/成绩、图书借阅与研修间、财务缴费与报销、教室占用、体育场馆、第二课堂、评教、公开通知与讲座。命令输出 JSON，不提交任何业务表单。当用户问校园卡、网费、报修、课表、考试、成绩、图书馆、缴费、报销、空教室、场馆、讲座或校园通知时使用。"
+description: "用本机 seu-cli 查询东南大学校园服务：校园卡余额、消费与充值预填、网费与校园网连接、报修进度、研究生课表/考试/成绩、图书借阅与研修间、财务缴费与报销、教室占用、体育场馆、第二课堂、评教、公开通知与讲座。命令输出 JSON，不提交任何业务表单。当用户问校园卡、充值、网费、校园网、报修、课表、考试、成绩、图书馆、缴费、报销、空教室、场馆、讲座或校园通知时使用。"
 ---
 
 # 东南大学校园服务（seu-cli）
@@ -32,7 +32,10 @@ description: "用本机 seu-cli 只读查询东南大学校园服务：校园卡
 | --- | --- |
 | 校园卡、网费余额 | `seu-cli balance` |
 | 校园卡消费 | `seu-cli spending --days 7` |
-| 校园网用量、账单、充值 | `seu-cli network summary` / `network bills` / `network topups` |
+| 校园卡充值页、低余额 | `seu-cli recharge status` / `recharge alert --threshold 20` |
+| 打开并预填充值页 | `seu-cli recharge open`（不创建订单、不扣款） |
+| 校园网用量、账单、充值记录 | `seu-cli network summary` / `network bills` / `network topups` |
+| 校园网连不上、网关登录 | `seu-cli network status` / `network doctor` / `network login` |
 | 报修进度 | `seu-cli repair history` / `repair detail CODE` |
 | 研究生课表、考试 | `seu-cli academic timetable` / `academic exams` |
 | 研究生成绩 | `seu-cli grades` |
@@ -62,11 +65,14 @@ description: "用本机 seu-cli 只读查询东南大学校园服务：校园卡
 - `login_required`：让用户在已打开的 Ego Lite 空间完成校园登录，然后**保留原命令和参数**加 `--space <结果里的 space> --resume` 重跑。
 - `login_pending`、`resume_required`：同理，细节见 `references/login.md`。
 - 不要替用户填账号、密码或验证码。`seu-cli login --auto` 只用 macOS 钥匙串里的凭据；遇到 `captcha_required` 或 `bad_credentials` 就停下交给用户，不要重试。
+- 校园网网关登录用 `seu-cli network login`，不走浏览器任务空间；细节见 `references/login.md`。
 
 ## 边界
 
-- 只读。业务写操作只有两处：`notices sync`（只写本机状态文件）和 `repair prepare`（只填草稿，不提交）。`login` / `logout` / `repair open` 只影响浏览器任务空间，不改业务数据。
+- 查询命令只读。会改本机或网关状态的命令要先看 `seu-cli schema` 的 `effect`：`notices sync` 只写本机通知状态；`repair prepare` 只填草稿不提交；`recharge open` 只打开并预填充值页；`network login` / `logout` 改网关会话，保存凭据和 `network service start|stop`、`network config auto-login on|off` 须由用户确认。`login` / `logout` / `repair open` 只影响浏览器任务空间，不改业务数据。
 - 报修：先 `repair draft` 预览，再 `repair prepare` 填表；**核对与提交必须由用户本人在服务页面完成**。
+- 充值：`recharge open` 最多预填金额和支付方式；**不要点提交、不要代付**。微信/支付宝跳转须由用户本人确认。
+- 校园网账号密码只在本机终端提示时由用户输入；不要索取、不要写进对话。首次 `network login` 需要交互终端，或此前已保存凭据。
 - 不支付、不开票、不退费、不预约、不取消、不签到、不报名、不评教、不选课、不改个人信息、不下载票据。
 - 不绕过统一身份认证、验证码或访问控制；不高频轮询，失败最多重试一次。
 - Cookie、会话、授权票据地址都是登录凭证：不要索取、回显、记录或转发。

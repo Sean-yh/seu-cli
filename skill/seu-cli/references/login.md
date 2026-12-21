@@ -1,6 +1,6 @@
 # 登录与会话
 
-需要认证的命令（余额、消费、课表、成绩、报修、图书馆、财务、教室、体育、第二课堂、评教、门户）复用浏览器里的校园统一认证会话。
+需要认证的命令（余额、消费、充值、课表、成绩、报修、图书馆、财务、教室、体育、第二课堂、评教、门户、校园网账务）复用浏览器里的校园统一认证会话。校园网网关登录走 `network login`，用校园网账号密码，不走 `--space` / `--resume`。
 
 ## 四个命令
 
@@ -70,6 +70,14 @@
 | `login_pending` | 空间已交回给用户 |
 | `space_user_owned` | 空间归用户所有 |
 | `skipped` | 浏览器不在，没查（`reason` 给出原因） |
+
+## 校园网凭据
+
+- `network login` 的 `authentication` 是 `campus_network_credentials`。没有已保存凭据时，命令要求交互终端，在 stderr 提示输入账号和密码。
+- 不要把校园网账号或密码发到对话里，也不要代填。
+- 用户可选择在登录成功后保存凭据，供 `network service` 后台重连。Linux/macOS 使用属主校验且权限为 `0600` 的本地文件，Windows 使用当前用户 DPAPI。
+- 更新凭据：先 `network service stop` 和 `network logout`，再 `network login --prompt-credentials`。
+- `network summary` / `bills` / `topups` 仍走浏览器统一认证，与网关登录是两套会话。
 
 ## 依赖
 

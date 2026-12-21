@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 )
 
@@ -143,6 +144,38 @@ func TestServicesLiveMatchesExistingCommands(t *testing.T) {
 		note, hasNote := entry["note"].(string)
 		if entry["state"] != "cli_available" || !ok || len(commands) != 1 || commands[0] != command || !hasNote || note == "" {
 			t.Fatal(entry)
+		}
+	}
+}
+
+func TestServicesNetworkCommandsCoverGateway(t *testing.T) {
+	reply := servicesWith(context.Background(), "网络服务", false,
+		func(context.Context) (workbenchCatalog, error) {
+			t.Fatal("static catalog must not read the workbench")
+			return workbenchCatalog{}, nil
+		})
+	body := object(reply.body.(object))
+	service, ok := body["service"].(object)
+	if reply.code != 0 || !ok || service["state"] != "cli_available" {
+		t.Fatal(body)
+	}
+	commands, ok := service["commands"].([]string)
+	if !ok {
+		t.Fatal(service)
+	}
+	for _, command := range []string{
+		"seu-cli network summary",
+		"seu-cli network login",
+		"seu-cli network logout",
+		"seu-cli network status",
+		"seu-cli network doctor",
+		"seu-cli network service start",
+		"seu-cli network service stop",
+		"seu-cli network service status",
+		"seu-cli network config auto-login",
+	} {
+		if !slices.Contains(commands, command) {
+			t.Fatalf("missing %q in %v", command, commands)
 		}
 	}
 }
